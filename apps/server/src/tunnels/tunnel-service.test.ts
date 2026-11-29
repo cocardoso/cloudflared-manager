@@ -513,6 +513,14 @@ describe('egress IPs', () => {
     expect(env.backend.calls).toContain(`stop ${t.id}-r1`);
     expect(env.backend.calls.filter((c) => /^(start|restart) /.test(c))).toEqual([]);
   });
+  it('restarts the running replicas even when another one has failed', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: twoIps });
+    env.backend.setState(`${t.id}-r1`, 'failed');
+    env.backend.calls.length = 0;
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.4'] });
+    expect(env.backend.calls).toEqual(expect.arrayContaining([`restart ${t.id}`, `restart ${t.id}-r1`]));
+  });
   it('reports the most significant replica state', async () => {
     const t = await env.service.create('home');
     await env.service.update(t.id, { egressIps: twoIps });
@@ -530,6 +538,18 @@ describe('replica logs', () => {
     env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
     env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:00.000Z', 'b'));
     expect((await env.service.logs(t.id, 2)).map((l) => l.message)).toEqual(['[10.1.1.15] b', '[10.1.1.31] a']);
+  });
+  it("still shows the other replicas when one replica's logs cannot be read", async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
+    const logs = env.backend.logs.bind(env.backend);
+    env.backend.logs = async (key, n) => (key.endsWith('-r1') ? Promise.reject(new Error('journalctl failed')) : logs(key, n));
+    const got = await env.service.logs(t.id, 10);
+    expect(got.map((l) => l.message)).toContain('[10.1.1.31] a');
+    expect(got).toContainEqual(expect.objectContaining({ level: 'error', message: '[10.1.1.15] logs unavailable: journalctl failed' }));
+    env.backend.logs = async () => Promise.reject(new Error('journalctl failed'));
+    await expect(env.service.logs(t.id, 10)).rejects.toThrow('journalctl failed');
   });
   it('leaves a single replica unprefixed', async () => {
     const t = await env.service.create('home');

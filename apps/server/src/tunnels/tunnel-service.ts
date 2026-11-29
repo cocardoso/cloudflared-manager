@@ -278,7 +278,8 @@ export class TunnelService {
     const api = patch.name || envChanged ? this.d.api((await this.accountOf(id)).id) : null;
     if (patch.name) await api!.renameTunnel(id, patch.name);
     // A tunnel still trying to connect gets the new settings too: they may be what lets it connect.
-    const wasRunning = ['active', 'activating'].includes((await this.localStatus(id, row)).state);
+    const states = await Promise.all(replicasOf(row).map(async (r) => (await this.d.backend.status(r.key)).state));
+    const wasRunning = states.some((st) => st === 'active' || st === 'activating');
     // Read before saving: a failure here must leave the stored settings matching what runs.
     const token = envChanged ? await api!.getTunnelToken(id) : null;
     this.d.tunnels.update(id, {
@@ -337,10 +338,15 @@ export class TunnelService {
   }
 
   async logs(id: string, lines: number): Promise<LogLine[]> {
-    const per = await Promise.all(
-      this.logSources(id).map(async (s) => (await this.d.backend.logs(s.key, lines)).map((l) => ({ ...l, message: s.tag + l.message }))),
+    const sources = this.logSources(id);
+    const per = await Promise.allSettled(
+      sources.map(async (s) => (await this.d.backend.logs(s.key, lines)).map((l) => ({ ...l, message: s.tag + l.message }))),
     );
-    return per.flat().sort((a, b) => a.time.localeCompare(b.time)).slice(-lines);
+    if (per.every((p) => p.status === 'rejected')) throw (per[0] as PromiseRejectedResult).reason;
+    // One unreadable replica must not hide the others' logs.
+    const all = per.flatMap((p, i): LogLine[] => p.status === 'fulfilled' ? p.value
+      : [{ time: new Date().toISOString(), level: 'error', message: `${sources[i]!.tag}logs unavailable: ${(p.reason as Error).message}` }]);
+    return all.sort((a, b) => a.time.localeCompare(b.time)).slice(-lines);
   }
 
   followLogs(id: string, onLine: (l: LogLine) => void) {

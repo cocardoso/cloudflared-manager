@@ -63,7 +63,9 @@ export class Watchdog {
           });
           for (const a of actions) {
             if (a === 'restart') {
-              for (const r of sick) await this.d.backend.restart(r.key);
+              // A replica removed by a concurrent settings change must not be brought back.
+              const current = new Set(replicasOf(cur).map((r) => r.key));
+              for (const r of sick) if (current.has(r.key)) await this.d.backend.restart(r.key);
               const which = replicas.length > 1 ? ` (${sick.map((r) => r.bindAddress).join(', ')})` : '';
               this.d.events.add(row.id, 'watchdog-restart', `Restart attempt ${next.restartAttempts}/${MAX_RESTARTS}${which}`);
             } else {

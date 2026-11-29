@@ -128,6 +128,20 @@ describe('Watchdog with replicas', () => {
     expect(e.backend.calls).toEqual([`restart ${ID}-r1`]);
     expect(e.events.list({ tunnelId: ID }).find((x) => x.type === 'watchdog-restart')!.message).toContain('10.1.1.15');
   });
+  it('does not restart a replica removed while it was being checked', async () => {
+    const e = await withReplicas();
+    e.set({ ready: (port) => port !== 21241 });
+    await e.wd.tick();
+    e.set({
+      now: 120_000,
+      ready: (port) => {
+        if (port === 21241) e.tunnels.update(ID, { egressIps: ['10.1.1.31'] });
+        return port !== 21241;
+      },
+    });
+    await e.wd.tick();
+    expect(e.backend.calls).not.toContain(`restart ${ID}-r1`);
+  });
   it('leaves a tunnel the user stopped alone', async () => {
     const e = await withReplicas();
     await e.backend.stop(ID);
