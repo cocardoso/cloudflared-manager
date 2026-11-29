@@ -12,7 +12,7 @@ const tunnel: TunnelDetail = {
   id: ID, name: 'home', account: { id: 'a'.repeat(32), name: 'Home Lab' }, createdAt: '', remote: true, managedHere: true, edgeStatus: 'healthy', connections: [],
   local: 'active', activeSince: null, watchdog: 'healthy', routeCount: 1,
   settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] },
-  routes: [{ hostname: 'ha.example.com', service: 'http://10.0.0.5:8123' }], configVersion: 4, replicas: [],
+  routes: [{ hostname: 'ha.example.com', service: 'http://10.0.0.5:8123' }], configVersion: 4, replicas: [], load: null,
 };
 const cfStatus = {
   connected: true, tokenSuffix: 'abcd', lastAccountId: null,

@@ -23,6 +23,7 @@ const tunnel = (name: string, account: typeof HOME, id: string): TunnelSummary =
   id, name, account, createdAt: '', remote: true, managedHere: true, edgeStatus: 'healthy', connections: [],
   local: 'active', activeSince: null, watchdog: 'healthy', routeCount: 0,
   settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] },
+  replicas: [], load: null,
 });
 const empty = { tunnels: [], unavailableAccounts: [] };
 
