@@ -5,7 +5,13 @@ export const uuidSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 export const replicaKeySchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-r[1-3])?$/i);
 
 export const MAX_EGRESS_IPS = 4;
-export const egressIpsSchema = z.array(z.union([z.ipv4(), z.ipv6()])).max(MAX_EGRESS_IPS)
+/** Loopback, link-local and unspecified addresses are local but cannot reach the internet. */
+const UNROUTABLE = /^(127\.|169\.254\.|0\.0\.0\.0$|::1?$|fe[89ab][0-9a-f]:)/;
+const egressIpSchema = z.union([z.ipv4(), z.ipv6()])
+  // IPv6 in its canonical form, so it matches what the host reports and duplicates are caught.
+  .transform((ip) => (ip.includes(':') ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip))
+  .refine((ip) => !UNROUTABLE.test(ip), 'address cannot reach the internet');
+export const egressIpsSchema = z.array(egressIpSchema).max(MAX_EGRESS_IPS)
   .refine((ips) => new Set(ips).size === ips.length, 'duplicate IP');
 
 const hostnameSchema = z.string().trim().toLowerCase()

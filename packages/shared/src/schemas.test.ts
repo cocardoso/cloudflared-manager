@@ -99,6 +99,15 @@ describe('egressIpsSchema', () => {
     expect(egressIpsSchema.safeParse(['10.1.1.300']).success).toBe(false);
     expect(egressIpsSchema.parse([])).toEqual([]);
   });
+  it('refuses addresses that cannot reach the internet', () => {
+    for (const ip of ['127.0.0.1', '127.1.2.3', '::1', '169.254.1.1', 'fe80::1', '0.0.0.0', '::']) {
+      expect(egressIpsSchema.safeParse([ip]).success, ip).toBe(false);
+    }
+  });
+  it('writes IPv6 addresses in their canonical form', () => {
+    expect(egressIpsSchema.parse(['2001:0DB8:0000::0001'])).toEqual(['2001:db8::1']);
+    expect(egressIpsSchema.safeParse(['2001:db8::1', '2001:0db8::1']).success).toBe(false);
+  });
   it('is accepted by updateTunnelSchema', () => {
     expect(updateTunnelSchema.parse({ egressIps: ['10.1.1.31'] })).toEqual({ egressIps: ['10.1.1.31'] });
   });
