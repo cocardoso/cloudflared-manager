@@ -1,4 +1,4 @@
-import { ChartPalette } from '@cloudflare/kumo';
+import { ChartLegend, ChartPalette } from '@cloudflare/kumo';
 import type { MetricsSnapshot } from '@tm/shared';
 
 /** Requests per egress IP when the tunnel has them (one line per link), else in total; errors always in total. */
@@ -14,4 +14,15 @@ export function trafficSeries(m: MetricsSnapshot, labels: { requests: string; er
     ...requests,
     { name: labels.errors, color: ChartPalette.semantic('Attention', dark), data: m.points.map((p): [number, number] => [p.t, p.errors]) },
   ];
+}
+
+/** Names each line, with its total over the chart's window. */
+export function TrafficLegend({ series }: { series: ReturnType<typeof trafficSeries> }) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+      {series.map((s) => (
+        <ChartLegend.SmallItem key={s.name} name={s.name} color={s.color} value={s.data.reduce((n, [, v]) => n + v, 0).toLocaleString()} />
+      ))}
+    </div>
+  );
 }
