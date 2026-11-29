@@ -16,12 +16,12 @@ export function trafficSeries(m: MetricsSnapshot, labels: { requests: string; er
   ];
 }
 
-/** Names each line, with its total over the chart's window. */
+/** Names each line, with its value for the last minute (the series are per-minute rates). */
 export function TrafficLegend({ series }: { series: ReturnType<typeof trafficSeries> }) {
   return (
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
       {series.map((s) => (
-        <ChartLegend.SmallItem key={s.name} name={s.name} color={s.color} value={s.data.reduce((n, [, v]) => n + v, 0).toLocaleString()} />
+        <ChartLegend.SmallItem key={s.name} name={s.name} color={s.color} value={(s.data.at(-1)?.[1] ?? 0).toLocaleString()} />
       ))}
     </div>
   );
