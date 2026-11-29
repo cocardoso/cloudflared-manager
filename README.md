@@ -110,7 +110,15 @@ With two internet links, one tunnel can leave through both: Cloudflare spreads t
 3. Check each path: `curl --interface 10.1.1.31 https://ifconfig.me` and `curl --interface 10.1.1.15 https://ifconfig.me` must print the two different public IPs.
 4. In the tunnel's **Settings**, add both IPs as egress IPs and save. The **Status** tab then lists connections from both public IPs.
 
-The app refuses IPs that are not assigned on the host. In Docker, the container only sees the host's IPs with `network_mode: host`.
+What you see on the tunnel's **Status** tab:
+
+- **Replicas**: one row per egress IP with its process state and how many of its 4 edge connections are up — *Connected (4/4)*, *Partial (1–3/4)* or *Not connected*. Right after a link fails, a replica may keep one connection for a while: the router can carry an already open UDP flow over the other link, and QUIC survives the address change. New connections through the failed link are refused, so the count drops to 0 once that flow ends or the replica restarts.
+- **Traffic**: one requests line per egress IP plus total errors, with a legend showing each line's value for the last minute. Cloudflare picks the replica for each request, so the split between links is not exactly even.
+- **Logs**: each line starts with its replica's egress IP, e.g. `[10.1.1.31]`.
+
+When a replica's own link is down, the watchdog does not restart it — restarting cannot bring a link back. It records *No connectivity through &lt;ip&gt;; waiting* once and *Link back through &lt;ip&gt;* when it returns; the tunnel keeps serving through the other links. If every link is down, it behaves as without internet.
+
+The app refuses IPs that are not assigned on the host, and loopback or link-local addresses. In Docker, the container only sees the host's IPs with `network_mode: host`.
 
 ## Configuration
 
