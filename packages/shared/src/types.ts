@@ -32,8 +32,8 @@ export interface TunnelSummary {
   settings: TunnelSettings | null;
 }
 
-/** One cloudflared process of a tunnel on this host; `ready` means it has edge connections right now. */
-export interface ReplicaStatus { bindAddress: string | null; state: LocalState; activeSince: string | null; ready: boolean }
+/** One cloudflared process of a tunnel on this host, with its edge connections up right now (normally 4). */
+export interface ReplicaStatus { bindAddress: string | null; state: LocalState; activeSince: string | null; connections: number }
 
 export interface TunnelDetail extends TunnelSummary {
   routes: Route[]; configVersion: number;

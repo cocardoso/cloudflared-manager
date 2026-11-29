@@ -8,6 +8,9 @@ import { formatDateTime } from '../../lib/format';
 import { useIsDark } from '../../lib/use-is-dark';
 import { StatusBadge } from '../status-badge';
 
+/** cloudflared keeps this many edge connections per replica. */
+const HA_CONNECTIONS = 4;
+
 export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
   const { t, i18n } = useTranslation();
   const dark = useIsDark();
@@ -56,7 +59,13 @@ export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
                   <Table.Cell><Text variant="mono">{r.bindAddress ?? '—'}</Text></Table.Cell>
                   <Table.Cell><StatusBadge kind="local" value={r.state} /></Table.Cell>
                   <Table.Cell>
-                    <Badge variant={r.ready ? 'success' : 'neutral'} appearance="dot">{t(r.ready ? 'tunnel.connected' : 'tunnel.notConnected')}</Badge>
+                    {r.connections === 0 ? (
+                      <Badge variant="neutral" appearance="dot">{t('tunnel.notConnected')}</Badge>
+                    ) : (
+                      <Badge variant={r.connections >= HA_CONNECTIONS ? 'success' : 'warning'} appearance="dot">
+                        {t(r.connections >= HA_CONNECTIONS ? 'tunnel.connected' : 'tunnel.partiallyConnected', { count: r.connections, total: HA_CONNECTIONS })}
+                      </Badge>
+                    )}
                   </Table.Cell>
                   <Table.Cell>{r.activeSince ? formatDateTime(r.activeSince, i18n.resolvedLanguage ?? 'en') : '—'}</Table.Cell>
                 </Table.Row>
