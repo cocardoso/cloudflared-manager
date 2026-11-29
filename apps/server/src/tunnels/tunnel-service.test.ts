@@ -568,3 +568,24 @@ describe('replica logs', () => {
     expect(got).toEqual(['[10.1.1.31] a', '[10.1.1.15] b']);
   });
 });
+
+describe('replica status', () => {
+  it('reports each replica with its egress IP, state and readiness', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    env.backend.setState(`${t.id}-r1`, 'failed');
+    env.probed.length = 0;
+    const d = await env.service.get(t.id);
+    expect(d.replicas).toEqual([
+      { bindAddress: '10.1.1.31', state: 'active', activeSince: expect.any(String), ready: true },
+      { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, ready: false },
+    ]);
+    expect(env.probed).toEqual([20241]);
+  });
+  it('reports one unbound replica without egress IPs and none for tunnels not managed here', async () => {
+    const t = await env.service.create('home');
+    expect((await env.service.get(t.id)).replicas).toEqual([{ bindAddress: null, state: 'active', activeSince: expect.any(String), ready: true }]);
+    const other = await env.api.createTunnel('elsewhere');
+    expect((await env.service.get(other.id)).replicas).toEqual([]);
+  });
+});

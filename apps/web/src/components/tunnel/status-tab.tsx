@@ -1,4 +1,4 @@
-import { ChartPalette, ClipboardText, LayerCard, Table, Text, TimeseriesChart } from '@cloudflare/kumo';
+import { Badge, ChartPalette, ClipboardText, LayerCard, Table, Text, TimeseriesChart } from '@cloudflare/kumo';
 import type { TunnelDetail } from '@tm/shared';
 import * as echarts from 'echarts';
 import type { ReactNode } from 'react';
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useTunnelMetrics } from '../../api/hooks';
 import { formatDateTime } from '../../lib/format';
 import { useIsDark } from '../../lib/use-is-dark';
+import { StatusBadge } from '../status-badge';
 
 export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
   const { t, i18n } = useTranslation();
@@ -36,6 +37,34 @@ export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
           </dl>
         </LayerCard.Primary>
       </LayerCard>
+
+      {!!tunnel.settings?.egressIps.length && (
+        <LayerCard className="overflow-x-auto p-0" data-replicas>
+          <LayerCard.Secondary className="px-4 py-3">{t('tunnel.replicasTitle')}</LayerCard.Secondary>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>{t('tunnel.egressIp')}</Table.Head>
+                <Table.Head>{t('tunnel.process')}</Table.Head>
+                <Table.Head>{t('tunnel.edgeConnection')}</Table.Head>
+                <Table.Head>{t('tunnel.runningSince')}</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {tunnel.replicas.map((r, i) => (
+                <Table.Row key={r.bindAddress ?? i}>
+                  <Table.Cell><Text variant="mono">{r.bindAddress ?? '—'}</Text></Table.Cell>
+                  <Table.Cell><StatusBadge kind="local" value={r.state} /></Table.Cell>
+                  <Table.Cell>
+                    <Badge variant={r.ready ? 'success' : 'neutral'} appearance="dot">{t(r.ready ? 'tunnel.connected' : 'tunnel.notConnected')}</Badge>
+                  </Table.Cell>
+                  <Table.Cell>{r.activeSince ? formatDateTime(r.activeSince, i18n.resolvedLanguage ?? 'en') : '—'}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        </LayerCard>
+      )}
 
       <LayerCard className="overflow-x-auto p-0">
         <LayerCard.Secondary className="px-4 py-3">{t('tunnel.connectionsTitle')}</LayerCard.Secondary>

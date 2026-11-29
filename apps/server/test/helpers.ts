@@ -25,11 +25,13 @@ export async function makeTunnelEnv(opts: { second?: boolean; isEnabled?: (id: s
   const apiFor = (accountId: string) => new CfApi(client, accountId);
   const repos = { tunnels: new TunnelRepo(db), dns: new DnsRepo(db), events: new EventRepo(db) };
   const used: string[] = [];
+  const probed: number[] = [];
   const makeService = () => new TunnelService({ api: apiFor, accounts, backend, ...repos, onAccountUsed: (id) => used.push(id), accountName: (id) => names[id],
-    localAddresses: () => ['127.0.0.1', '10.1.1.4', '10.1.1.15', '10.1.1.31'] });
+    localAddresses: () => ['127.0.0.1', '10.1.1.4', '10.1.1.15', '10.1.1.31'],
+    probeReady: async (port: number) => (probed.push(port), true) });
   const service = makeService();
   return {
-    cf, db, backend, etcDir, accounts, service, makeService, used, ...repos,
+    cf, db, backend, etcDir, accounts, service, makeService, used, probed, ...repos,
     /** Direct API access to "Home Lab" and "Second Org". */
     api: apiFor(FAKE_ACCOUNT.id),
     api2: apiFor(SECOND_ACCOUNT.id),
