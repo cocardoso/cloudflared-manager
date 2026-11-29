@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import type { TunnelDetail } from '@tm/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
@@ -10,7 +10,7 @@ const tunnel: TunnelDetail = {
   id: ID, name: 'home', account: { id: 'a'.repeat(32), name: 'Home Lab' }, createdAt: '2026-09-01T12:00:00Z', remote: true, managedHere: true,
   edgeStatus: 'healthy', connections: [{ coloName: 'gru01', openedAt: '', originIp: '10.0.0.2', clientVersion: '2026.6.1' }],
   local: 'active', activeSince: null, watchdog: 'healthy', routeCount: 0,
-  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] }, routes: [], configVersion: 1,
+  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] }, routes: [], configVersion: 1, replicas: [],
 };
 
 beforeEach(async () => {
@@ -30,5 +30,29 @@ describe('StatusTab', () => {
     expect(rows.account).toContain('Home Lab');
     expect(rows.version).toContain('2026.6.1');
     expect(screen.getByText('Details')).toBeTruthy();
+  });
+  it('lists each replica with its egress IP, process state and edge readiness', async () => {
+    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
+    renderWithProviders(<StatusTab tunnel={{
+      ...tunnel,
+      settings: { ...tunnel.settings!, egressIps: ['10.1.1.31', '10.1.1.15'] },
+      replicas: [
+        { bindAddress: '10.1.1.31', state: 'active', activeSince: '2026-11-29T12:00:00Z', ready: true },
+        { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, ready: false },
+      ],
+    }} />);
+    const card = screen.getByText('Replicas').closest('[data-replicas]') as HTMLElement;
+    const rows = within(card).getAllByRole('row').slice(1).map((r) => r.textContent);
+    expect(rows[0]).toContain('10.1.1.31');
+    expect(rows[0]).toContain('Running');
+    expect(rows[0]).toContain('Connected');
+    expect(rows[1]).toContain('10.1.1.15');
+    expect(rows[1]).toContain('Failed');
+    expect(rows[1]).toContain('Not connected');
+  });
+  it('hides the replicas card without egress IPs', async () => {
+    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
+    renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, ready: true }] }} />);
+    expect(screen.queryByText('Replicas')).toBeNull();
   });
 });

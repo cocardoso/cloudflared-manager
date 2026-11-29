@@ -32,7 +32,14 @@ export interface TunnelSummary {
   settings: TunnelSettings | null;
 }
 
-export interface TunnelDetail extends TunnelSummary { routes: Route[]; configVersion: number }
+/** One cloudflared process of a tunnel on this host; `ready` means it has edge connections right now. */
+export interface ReplicaStatus { bindAddress: string | null; state: LocalState; activeSince: string | null; ready: boolean }
+
+export interface TunnelDetail extends TunnelSummary {
+  routes: Route[]; configVersion: number;
+  /** Empty for tunnels not managed here. */
+  replicas: ReplicaStatus[];
+}
 
 /** An account whose tunnels could not be listed (e.g. the token lacks Tunnel permission there). */
 export interface UnavailableAccount extends AccountRef { code: ErrorCode }
