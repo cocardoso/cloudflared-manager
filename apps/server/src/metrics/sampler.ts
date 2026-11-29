@@ -3,7 +3,18 @@ import { parsePrometheus } from './prometheus';
 
 const WINDOW = 60;
 
-interface Series { last: Map<number, { req: number; err: number }>; points: MetricsPoint[]; ha: number | null }
+interface Series {
+  last: Map<number, { req: number; err: number }>; points: MetricsPoint[]; ha: number | null;
+  links: Map<number, { egressIp: string; points: MetricsPoint[] }>;
+}
+
+/** A replica's metrics port and the egress IP it is bound to, if any. */
+export interface MetricsSource { port: number; egressIp: string | null }
+
+const push = (points: MetricsPoint[], p: MetricsPoint) => {
+  points.push(p);
+  if (points.length > WINDOW) points.splice(0, points.length - WINDOW);
+};
 
 export const fetchMetricsText = async (port: number) => {
   try {
@@ -23,37 +34,44 @@ export class MetricsSampler {
     private now: () => number = Date.now,
   ) {}
 
-  async sample(id: string, ports: number[]) {
-    const s = this.series.get(id) ?? { last: new Map(), points: [], ha: null };
+  async sample(id: string, sources: MetricsSource[]) {
+    const s = this.series.get(id) ?? { last: new Map(), points: [], ha: null, links: new Map() };
     this.series.set(id, s);
-    const texts = await Promise.all(ports.map((p) => this.fetchText(p)));
+    // Replicas removed since the last sample stop being drawn.
+    for (const port of s.links.keys()) if (!sources.some((x) => x.port === port && x.egressIp)) s.links.delete(port);
+    const texts = await Promise.all(sources.map((x) => this.fetchText(x.port)));
+    const t = this.now();
     let ha: number | null = null;
-    let point: MetricsPoint | null = null;
+    let total: MetricsPoint | null = null;
     texts.forEach((text, i) => {
+      const { port, egressIp } = sources[i]!;
       if (!text) return;
       const m = parsePrometheus(text);
       const req = m.get('cloudflared_tunnel_total_requests') ?? 0;
       const err = m.get('cloudflared_tunnel_request_errors') ?? 0;
       ha = (ha ?? 0) + (m.get('cloudflared_tunnel_ha_connections') ?? 0);
-      const last = s.last.get(ports[i]!);
-      if (last) {
-        point ??= { t: this.now(), requests: 0, errors: 0 };
-        // A counter going down means cloudflared restarted: the new value is the delta.
-        point.requests += req >= last.req ? req - last.req : req;
-        point.errors += err >= last.err ? err - last.err : err;
+      const last = s.last.get(port);
+      s.last.set(port, { req, err });
+      if (!last) return;
+      // A counter going down means cloudflared restarted: the new value is the delta.
+      const p = { t, requests: req >= last.req ? req - last.req : req, errors: err >= last.err ? err - last.err : err };
+      total ??= { t, requests: 0, errors: 0 };
+      total.requests += p.requests;
+      total.errors += p.errors;
+      if (egressIp) {
+        const link = s.links.get(port) ?? { egressIp, points: [] };
+        link.egressIp = egressIp;
+        s.links.set(port, link);
+        push(link.points, p);
       }
-      s.last.set(ports[i]!, { req, err });
     });
     s.ha = ha;
-    if (point) {
-      s.points.push(point);
-      if (s.points.length > WINDOW) s.points.splice(0, s.points.length - WINDOW);
-    }
+    if (total) push(s.points, total);
   }
 
   snapshot(id: string): MetricsSnapshot {
     const s = this.series.get(id);
-    return { points: s?.points ?? [], haConnections: s?.ha ?? null };
+    return { points: s?.points ?? [], haConnections: s?.ha ?? null, links: [...(s?.links.values() ?? [])] };
   }
 
   forget(id: string) {

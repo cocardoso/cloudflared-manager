@@ -13,7 +13,7 @@ const app = await buildApp(ctx);
 const watchdog = new Watchdog({ tunnels: ctx.tunnels, backend: ctx.backend, events: ctx.events, probeReady, probeInternet });
 watchdog.start(30_000);
 const metricsTimer = setInterval(() => {
-  for (const t of ctx.tunnels.list()) void ctx.sampler.sample(t.id, replicasOf(t).map((r) => r.metricsPort));
+  for (const t of ctx.tunnels.list()) void ctx.sampler.sample(t.id, replicasOf(t).map((r) => ({ port: r.metricsPort, egressIp: r.bindAddress })));
 }, 60_000);
 
 const supervisor = ctx.backend instanceof ProcessBackend ? ctx.backend : null;
