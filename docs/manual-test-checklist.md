@@ -28,6 +28,7 @@ Run before each release, for both deployment targets. Record the observed result
 - [ ] Remove a route: the CNAME disappears. Remove one with "Also delete the DNS record" unchecked: the CNAME stays.
 - [ ] Edit a route of a tunnel whose origin options were set in the dashboard (e.g. HTTP/2 origin): saving works and the options are kept.
 - [ ] Live logs appear in the Logs tab; pause and resume work.
+- [ ] Add two egress IPs (one per internet link) to a tunnel: `systemctl status cloudflared@<id>-r1` is active, the Status tab lists connections from both public IPs, the Logs tab prefixes each line with its IP; unplugging one link keeps the hostname reachable; emptying the list removes `cloudflared@<id>-r1`.
 - [ ] The traffic chart appears after a few minutes of use.
 
 ## Resilience

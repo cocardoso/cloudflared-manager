@@ -93,6 +93,25 @@ The token is stored encrypted (AES-256-GCM) and is never sent back to the browse
 2. The process is supervised: by systemd (`Restart=always`) on Proxmox, by the app itself in Docker (restart 5 s after any exit). Both start tunnels at boot, except the ones you stopped.
 3. A **watchdog** checks each tunnel's `/ready` endpoint every 30 s. If a tunnel stays unhealthy longer than its tolerance (default 2 min) — for example a hung process — it restarts it with exponential backoff (30 s → 10 min). After 5 failed attempts it gives up and shows an alert, and it clears on its own when the tunnel recovers. Without internet access it restarts **nothing** and waits for the network to return.
 
+## Dual WAN with egress IPs
+
+With two internet links, one tunnel can leave through both: Cloudflare spreads the traffic over them and keeps serving when one link fails. Each **egress IP** in the tunnel's Settings runs one replica of the tunnel (`cloudflared` with `--edge-bind-address`), so your router can send each replica through a different link. With no egress IPs, the tunnel runs a single replica through the default route, as before.
+
+1. Give the host one extra IP per link, in the same network. On a Proxmox LXC (Debian), add them to `eth0` in `/etc/network/interfaces` and keep Proxmox from rewriting the file:
+   ```
+   iface eth0 inet static
+   	address 10.1.1.4/24
+   	address 10.1.1.31/24
+   	address 10.1.1.15/24
+   	gateway 10.1.1.1
+   ```
+   then `touch /etc/network/.pve-ignore.interfaces && ifreload -a`. Keep these IPs out of the router's DHCP pool.
+2. On the router, add a policy route per IP: source `10.1.1.31` → link A only, source `10.1.1.15` → link B only.
+3. Check each path: `curl --interface 10.1.1.31 https://ifconfig.me` and `curl --interface 10.1.1.15 https://ifconfig.me` must print the two different public IPs.
+4. In the tunnel's **Settings**, add both IPs as egress IPs and save. The **Status** tab then lists connections from both public IPs.
+
+The app refuses IPs that are not assigned on the host. In Docker, the container only sees the host's IPs with `network_mode: host`.
+
 ## Configuration
 
 Environment variables (the Proxmox unit and the Docker image already set sensible values):
@@ -156,6 +175,7 @@ docs/               designs, plans and the manual test checklist
 - In an unprivileged LXC or a container, `cloudflared` may log warnings about QUIC UDP buffers and `ping_group_range` (ICMP proxy). They do not affect operation; you can force the `http2` protocol in the tunnel settings.
 - Tunnels configured with a local `config.yml` are shown read-only.
 - A single admin user.
+- With egress IPs, the watchdog state is per tunnel: once one replica exhausts its restarts, the others are not restarted either until it recovers. Egress IPs are host-specific and are not part of backups.
 
 ## License
 
