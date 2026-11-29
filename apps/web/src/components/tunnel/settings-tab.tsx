@@ -1,6 +1,6 @@
 import { Button, Dialog, Input, LayerCard, Select, Switch, Text, Toast } from '@cloudflare/kumo';
 import { WarningIcon } from '@phosphor-icons/react';
-import { createTunnelSchema, type LogLevel, type Protocol, type TunnelDetail, type UpdateTunnel } from '@tm/shared';
+import { createTunnelSchema, egressIpsSchema, MAX_EGRESS_IPS, type LogLevel, type Protocol, type TunnelDetail, type UpdateTunnel } from '@tm/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -61,10 +61,14 @@ export function SettingsTab({ tunnel }: { tunnel: TunnelDetail }) {
   const [logLevel, setLogLevel] = useState<LogLevel>(s.logLevel);
   const [protocol, setProtocol] = useState<Protocol>(s.protocol);
   const [deleting, setDeleting] = useState(false);
+  const [ipRows, setIpRows] = useState<string[]>(s.egressIps);
 
   const tol = Number(tolerance);
   const tolValid = Number.isInteger(tol) && tol >= 1 && tol <= 60;
   const nameValid = createTunnelSchema.safeParse({ name }).success;
+  const egressIps = ipRows.map((ip) => ip.trim()).filter(Boolean);
+  const ipValid = (ip: string) => !ip.trim() || (egressIpsSchema.safeParse([ip.trim()]).success && egressIps.filter((x) => x === ip.trim()).length === 1);
+  const ipsValid = egressIpsSchema.safeParse(egressIps).success;
 
   const patch: UpdateTunnel = {
     ...(name !== tunnel.name ? { name } : {}),
@@ -72,12 +76,13 @@ export function SettingsTab({ tunnel }: { tunnel: TunnelDetail }) {
     ...(tolValid && tol !== s.toleranceMinutes ? { toleranceMinutes: tol } : {}),
     ...(logLevel !== s.logLevel ? { logLevel } : {}),
     ...(protocol !== s.protocol ? { protocol } : {}),
+    ...(ipsValid && egressIps.join() !== s.egressIps.join() ? { egressIps } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!dirty || !tolValid || !nameValid) return;
+    if (!dirty || !tolValid || !nameValid || !ipsValid) return;
     update.mutate(patch, {
       onSuccess: () => toasts.add({ title: t('common.saved') }),
       onError: (err) => toasts.add({ title: msg(err), type: 'error' }),
@@ -120,8 +125,28 @@ export function SettingsTab({ tunnel }: { tunnel: TunnelDetail }) {
                 items={{ auto: 'auto', quic: 'QUIC', http2: 'HTTP/2' }}
               />
             </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-medium">{t('tunnel.egressIps')}</legend>
+              {ipRows.map((ip, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input
+                    className="w-full"
+                    aria-label={`${t('tunnel.egressIps')} ${i + 1}`}
+                    placeholder="10.0.0.2"
+                    value={ip}
+                    onChange={(e) => setIpRows(ipRows.map((x, j) => (j === i ? e.target.value : x)))}
+                    variant={ipValid(ip) ? 'default' : 'error'}
+                  />
+                  <Button onClick={() => setIpRows(ipRows.filter((_, j) => j !== i))}>{t('tunnel.removeIp')}</Button>
+                </div>
+              ))}
+              <div>
+                <Button disabled={ipRows.length >= MAX_EGRESS_IPS} onClick={() => setIpRows([...ipRows, ''])}>{t('tunnel.addIp')}</Button>
+              </div>
+              <Text variant="secondary" size="sm">{t('tunnel.egressIpsHint')}</Text>
+            </fieldset>
             <div>
-              <Button type="submit" variant="primary" disabled={!dirty || !tolValid || !nameValid} loading={update.isPending}>
+              <Button type="submit" variant="primary" disabled={!dirty || !tolValid || !nameValid || !ipsValid} loading={update.isPending}>
                 {t('common.save')}
               </Button>
             </div>
