@@ -1,3 +1,4 @@
+import { networkInterfaces } from 'node:os';
 import type { AccountRef, RoutesUpdate, TunnelDetail, TunnelList, TunnelSummary, UnavailableAccount, UpdateTunnel } from '@tm/shared';
 import type { AccountDirectory, AccountInfo } from '../cloudflare/account-directory';
 import type { CfApi } from '../cloudflare/api';
@@ -6,6 +7,7 @@ import { AppError } from '../errors';
 import type { EventRepo } from '../events/event-repo';
 import type { ServiceBackend, TunnelEnv } from '../services/backend';
 import type { DnsRepo, ManagedDns } from './dns-repo';
+import { aggregateState, replicasOf, type Replica } from './replicas';
 import { configToRoutes, diffHostnames, routesToConfig, tunnelTarget } from './ingress';
 import type { TunnelRepo, TunnelRow } from './tunnel-repo';
 import { findZoneForHostname } from './zones';
@@ -21,7 +23,11 @@ interface Deps {
   onAccountUsed?: (accountId: string) => void;
   /** Last known name of an account, for accounts the token no longer reaches. */
   accountName?: (accountId: string) => string | undefined;
+  /** IPs assigned on this host; egress IPs must be among them. */
+  localAddresses?: () => string[];
 }
+
+const hostAddresses = () => Object.values(networkInterfaces()).flat().map((i) => i!.address);
 
 const ignore = (...codes: string[]) => (e: unknown) => {
   if (e instanceof AppError && codes.includes(e.code)) return;
@@ -75,8 +81,15 @@ export class TunnelService {
     throw new AppError('TUNNEL_NOT_FOUND', 'Tunnel not found in any account', 404);
   }
 
+  /** The replicas' aggregated state; activeSince is the first replica's. */
+  private async localStatus(id: string, row: TunnelRow | null) {
+    const all = await Promise.all((row ? replicasOf(row) : [{ key: id }]).map((r) => this.d.backend.status(r.key)));
+    const state = aggregateState(all.map((s) => s.state));
+    return { state, activeSince: state === 'active' ? all[0]!.activeSince : null };
+  }
+
   private async summarize(t: CfTunnel, row: TunnelRow | null, routeCount: number, account: AccountRef): Promise<TunnelSummary> {
-    const local = await this.d.backend.status(t.id);
+    const local = await this.localStatus(t.id, row);
     return {
       id: t.id,
       name: t.name,
@@ -93,7 +106,7 @@ export class TunnelService {
       watchdog: !row || !row.keepAlive ? 'disabled' : row.watchdogState,
       routeCount,
       settings: row
-        ? { keepAlive: row.keepAlive, toleranceMinutes: row.toleranceMinutes, logLevel: row.logLevel, protocol: row.protocol, metricsPort: row.metricsPort, egressIps: [] }
+        ? { keepAlive: row.keepAlive, toleranceMinutes: row.toleranceMinutes, logLevel: row.logLevel, protocol: row.protocol, metricsPort: row.metricsPort, egressIps: row.egressIps }
         : null,
     };
   }
@@ -192,15 +205,19 @@ export class TunnelService {
     return { ...(await this.summarize(t, row, routes.length, ref(account))), routes, configVersion: version };
   }
 
-  private envFor(row: TunnelRow, token: string): TunnelEnv {
-    return { token, metricsPort: row.metricsPort, logLevel: row.logLevel, protocol: row.protocol, edgeBindAddress: null };
+  private envFor(row: TunnelRow, token: string, r: Replica): TunnelEnv {
+    return { token, metricsPort: r.metricsPort, logLevel: row.logLevel, protocol: row.protocol, edgeBindAddress: r.bindAddress };
+  }
+
+  private async eachReplica(row: TunnelRow, fn: (key: string) => Promise<void>) {
+    for (const r of replicasOf(row)) await fn(r.key);
   }
 
   private async installAndStart(id: string, accountId: string) {
     const token = await this.d.api(accountId).getTunnelToken(id);
     const row = this.d.tunnels.get(id) ?? this.d.tunnels.insert(id, this.d.tunnels.nextMetricsPort(), accountId);
-    await this.d.backend.install(id, this.envFor(row, token));
-    await this.d.backend.start(id);
+    for (const r of replicasOf(row)) await this.d.backend.install(r.key, this.envFor(row, token, r));
+    await this.eachReplica(row, (k) => this.d.backend.start(k));
     this.grace(id);
   }
 
@@ -244,23 +261,38 @@ export class TunnelService {
 
   async update(id: string, patch: UpdateTunnel): Promise<TunnelSummary> {
     const row = this.requireRow(id);
-    const api = patch.name || patch.logLevel || patch.protocol ? this.d.api((await this.accountOf(id)).id) : null;
+    const egressChanged = !!patch.egressIps && JSON.stringify(patch.egressIps) !== JSON.stringify(row.egressIps);
+    if (egressChanged) {
+      const local = new Set((this.d.localAddresses ?? hostAddresses)());
+      const missing = patch.egressIps!.filter((ip) => !local.has(ip));
+      if (missing.length) {
+        throw new AppError('EGRESS_IP_NOT_LOCAL', `Not assigned on this host: ${missing.join(', ')}`, 400, { ips: missing });
+      }
+    }
+    const envChanged = egressChanged || (patch.logLevel && patch.logLevel !== row.logLevel) || (patch.protocol && patch.protocol !== row.protocol);
+    const api = patch.name || envChanged ? this.d.api((await this.accountOf(id)).id) : null;
     if (patch.name) await api!.renameTunnel(id, patch.name);
-    const envChanged = (patch.logLevel && patch.logLevel !== row.logLevel) || (patch.protocol && patch.protocol !== row.protocol);
+    // A tunnel still trying to connect gets the new settings too: they may be what lets it connect.
+    const wasRunning = ['active', 'activating'].includes((await this.localStatus(id, row)).state);
     this.d.tunnels.update(id, {
       keepAlive: patch.keepAlive,
       toleranceMinutes: patch.toleranceMinutes,
       logLevel: patch.logLevel,
       protocol: patch.protocol,
+      egressIps: egressChanged ? patch.egressIps : undefined,
       ...(patch.keepAlive === true && !row.keepAlive ? WATCHDOG_RESET : {}),
     });
     if (envChanged) {
       const token = await api!.getTunnelToken(id);
-      await this.d.backend.updateEnv(id, this.envFor(this.d.tunnels.get(id)!, token));
-      // A tunnel still trying to connect gets the new settings too: they may be what lets it connect.
-      const { state } = await this.d.backend.status(id);
-      if (state === 'active' || state === 'activating') {
-        await this.d.backend.restart(id);
+      const next = this.d.tunnels.get(id)!;
+      const keys = new Set(replicasOf(next).map((r) => r.key));
+      for (const r of replicasOf(row)) if (!keys.has(r.key)) await this.d.backend.uninstall(r.key);
+      for (const r of replicasOf(next)) {
+        if (this.d.backend.isInstalled(r.key)) await this.d.backend.updateEnv(r.key, this.envFor(next, token, r));
+        else await this.d.backend.install(r.key, this.envFor(next, token, r));
+      }
+      if (wasRunning) {
+        await this.eachReplica(next, (k) => this.d.backend.restart(k));
         this.grace(id);
       }
     }
@@ -269,22 +301,19 @@ export class TunnelService {
   }
 
   async start(id: string) {
-    this.requireRow(id);
-    await this.d.backend.start(id);
+    await this.eachReplica(this.requireRow(id), (k) => this.d.backend.start(k));
     this.d.tunnels.update(id, WATCHDOG_RESET);
     this.grace(id);
     this.d.events.add(id, 'started', 'Tunnel started');
   }
 
   async stop(id: string) {
-    this.requireRow(id);
-    await this.d.backend.stop(id);
+    await this.eachReplica(this.requireRow(id), (k) => this.d.backend.stop(k));
     this.d.events.add(id, 'stopped', 'Tunnel stopped');
   }
 
   async restart(id: string) {
-    this.requireRow(id);
-    await this.d.backend.restart(id);
+    await this.eachReplica(this.requireRow(id), (k) => this.d.backend.restart(k));
     this.d.tunnels.update(id, WATCHDOG_RESET);
     this.grace(id);
     this.d.events.add(id, 'restarted', 'Tunnel restarted manually');
@@ -302,7 +331,10 @@ export class TunnelService {
     const api = this.d.api(account?.id ?? accounts[0]?.id ?? '');
     // Read before removal so the deletion event stays named even when older events were pruned.
     const name = account ? (await api.getTunnel(id).catch(() => null))?.name : undefined;
-    if (this.d.backend.isInstalled(id)) await this.d.backend.uninstall(id);
+    const row = this.d.tunnels.get(id);
+    for (const r of row ? replicasOf(row) : [{ key: id }]) {
+      if (this.d.backend.isInstalled(r.key)) await this.d.backend.uninstall(r.key);
+    }
     if (account) await api.cleanupConnections(id).catch(ignore('TUNNEL_NOT_FOUND', 'CF_API_ERROR'));
     const zones = new Set((await this.d.accounts.listAll()).flatMap((a) => a.zones.map((z) => z.id)));
     const leftBehind: string[] = [];
