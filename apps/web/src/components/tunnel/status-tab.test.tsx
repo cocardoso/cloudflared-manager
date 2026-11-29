@@ -37,22 +37,24 @@ describe('StatusTab', () => {
       ...tunnel,
       settings: { ...tunnel.settings!, egressIps: ['10.1.1.31', '10.1.1.15'] },
       replicas: [
-        { bindAddress: '10.1.1.31', state: 'active', activeSince: '2026-11-29T12:00:00Z', ready: true },
-        { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, ready: false },
+        { bindAddress: '10.1.1.31', state: 'active', activeSince: '2026-11-29T12:00:00Z', connections: 4 },
+        { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, connections: 0 },
+        { bindAddress: '10.1.1.40', state: 'active', activeSince: null, connections: 1 },
       ],
     }} />);
     const card = screen.getByText('Replicas').closest('[data-replicas]') as HTMLElement;
     const rows = within(card).getAllByRole('row').slice(1).map((r) => r.textContent);
     expect(rows[0]).toContain('10.1.1.31');
     expect(rows[0]).toContain('Running');
-    expect(rows[0]).toContain('Connected');
+    expect(rows[0]).toContain('Connected (4/4)');
     expect(rows[1]).toContain('10.1.1.15');
     expect(rows[1]).toContain('Failed');
     expect(rows[1]).toContain('Not connected');
+    expect(rows[2]).toContain('Partial (1/4)');
   });
   it('hides the replicas card without egress IPs', async () => {
     mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
-    renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, ready: true }] }} />);
+    renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, connections: 4 }] }} />);
     expect(screen.queryByText('Replicas')).toBeNull();
   });
 });

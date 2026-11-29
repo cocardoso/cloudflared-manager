@@ -9,6 +9,17 @@ export async function probeReady(port: number, timeoutMs = 3000) {
   }
 }
 
+/** Edge connections cloudflared reports as ready (0 when not ready or unreachable). */
+export async function readyConnections(port: number, timeoutMs = 3000) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (r.status !== 200) return 0;
+    return Number(((await r.json()) as { readyConnections?: number }).readyConnections) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export function probeInternet(host = 'api.cloudflare.com', port = 443, timeoutMs = 3000) {
   return new Promise<boolean>((resolve) => {
     const s = connect({ host, port });

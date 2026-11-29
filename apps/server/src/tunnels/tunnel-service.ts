@@ -10,7 +10,7 @@ import type { DnsRepo, ManagedDns } from './dns-repo';
 import { aggregateState, replicasOf, type Replica } from './replicas';
 import { configToRoutes, diffHostnames, routesToConfig, tunnelTarget } from './ingress';
 import type { TunnelRepo, TunnelRow } from './tunnel-repo';
-import { probeReady } from '../watchdog/probes';
+import { readyConnections } from '../watchdog/probes';
 import { findZoneForHostname } from './zones';
 
 interface Deps {
@@ -26,7 +26,7 @@ interface Deps {
   accountName?: (accountId: string) => string | undefined;
   /** IPs assigned on this host; egress IPs must be among them. */
   localAddresses?: () => string[];
-  probeReady?: (metricsPort: number) => Promise<boolean>;
+  readyConnections?: (metricsPort: number) => Promise<number>;
 }
 
 const hostAddresses = () => Object.values(networkInterfaces()).flat().map((i) => i!.address);
@@ -87,8 +87,8 @@ export class TunnelService {
     if (!row) return [];
     return Promise.all(replicasOf(row).map(async (r) => {
       const st = await this.d.backend.status(r.key);
-      const ready = st.state === 'active' && (await (this.d.probeReady ?? probeReady)(r.metricsPort));
-      return { bindAddress: r.bindAddress, state: st.state, activeSince: st.activeSince, ready };
+      const connections = st.state === 'active' ? await (this.d.readyConnections ?? readyConnections)(r.metricsPort) : 0;
+      return { bindAddress: r.bindAddress, state: st.state, activeSince: st.activeSince, connections };
     }));
   }
 
