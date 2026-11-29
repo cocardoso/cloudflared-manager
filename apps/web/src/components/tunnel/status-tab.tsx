@@ -7,7 +7,7 @@ import { useTunnelMetrics } from '../../api/hooks';
 import { formatDateTime } from '../../lib/format';
 import { useIsDark } from '../../lib/use-is-dark';
 import { StatusBadge } from '../status-badge';
-import { trafficSeries } from './traffic-series';
+import { TrafficLegend, trafficSeries } from './traffic-series';
 
 /** cloudflared keeps this many edge connections per replica. */
 const HA_CONNECTIONS = 4;
@@ -17,6 +17,7 @@ export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
   const dark = useIsDark();
   const metrics = useTunnelMetrics(tunnel.id);
   const points = metrics.data?.points ?? [];
+  const series = metrics.data ? trafficSeries(metrics.data, { requests: t('tunnel.requests'), errors: t('tunnel.errors') }, dark) : [];
   const version = tunnel.connections[0]?.clientVersion;
   const details: [string, string, ReactNode][] = [
     ['id', t('tunnel.tunnelId'), <div className="max-w-md"><ClipboardText text={tunnel.id} /></div>],
@@ -111,13 +112,10 @@ export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
             {points.length < 2 ? (
               <Text variant="secondary">{t('tunnel.metricsEmpty')}</Text>
             ) : (
-              <TimeseriesChart
-                echarts={echarts}
-                isDarkMode={dark}
-                height={260}
-                type="line"
-                data={trafficSeries(metrics.data!, { requests: t('tunnel.requests'), errors: t('tunnel.errors') }, dark)}
-              />
+              <>
+                <TimeseriesChart echarts={echarts} isDarkMode={dark} height={260} type="line" data={series} />
+                <TrafficLegend series={series} />
+              </>
             )}
           </LayerCard.Primary>
         </LayerCard>
