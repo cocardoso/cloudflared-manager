@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os';
-import type { AccountRef, RoutesUpdate, TunnelDetail, TunnelList, TunnelSummary, UnavailableAccount, UpdateTunnel } from '@tm/shared';
+import type { AccountRef, LogLine, RoutesUpdate, TunnelDetail, TunnelList, TunnelSummary, UnavailableAccount, UpdateTunnel } from '@tm/shared';
 import type { AccountDirectory, AccountInfo } from '../cloudflare/account-directory';
 import type { CfApi } from '../cloudflare/api';
 import type { CfTunnel, CfZone } from '../cloudflare/types';
@@ -317,6 +317,25 @@ export class TunnelService {
     this.d.tunnels.update(id, WATCHDOG_RESET);
     this.grace(id);
     this.d.events.add(id, 'restarted', 'Tunnel restarted manually');
+  }
+
+  /** Replicas of a managed tunnel, with the tag that names each one in merged logs (none when alone). */
+  private logSources(id: string) {
+    const row = this.d.tunnels.get(id);
+    const all = row ? replicasOf(row) : [{ key: id, bindAddress: null }];
+    return all.map((r) => ({ key: r.key, tag: all.length > 1 ? `[${r.bindAddress}] ` : '' }));
+  }
+
+  async logs(id: string, lines: number): Promise<LogLine[]> {
+    const per = await Promise.all(
+      this.logSources(id).map(async (s) => (await this.d.backend.logs(s.key, lines)).map((l) => ({ ...l, message: s.tag + l.message }))),
+    );
+    return per.flat().sort((a, b) => a.time.localeCompare(b.time)).slice(-lines);
+  }
+
+  followLogs(id: string, onLine: (l: LogLine) => void) {
+    const offs = this.logSources(id).map((s) => this.d.backend.followLogs(s.key, (l) => onLine({ ...l, message: s.tag + l.message })));
+    return () => offs.forEach((off) => off());
   }
 
   /** Idempotent: tolerates parts that were already removed elsewhere. */

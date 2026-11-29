@@ -496,3 +496,31 @@ describe('egress IPs', () => {
     expect((await env.service.get(t.id)).local).toBe('activating');
   });
 });
+
+describe('replica logs', () => {
+  const line = (time: string, message: string) => ({ time, level: 'info' as const, message });
+
+  it('merges the replicas by time and names each one', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:00.000Z', 'b'));
+    expect((await env.service.logs(t.id, 2)).map((l) => l.message)).toEqual(['[10.1.1.15] b', '[10.1.1.31] a']);
+  });
+  it('leaves a single replica unprefixed', async () => {
+    const t = await env.service.create('home');
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
+    expect((await env.service.logs(t.id, 1)).map((l) => l.message)).toEqual(['a']);
+  });
+  it('follows every replica and unsubscribes them all', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    const got: string[] = [];
+    const off = env.service.followLogs(t.id, (l) => got.push(l.message));
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:00.000Z', 'a'));
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:00.000Z', 'b'));
+    off();
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:01.000Z', 'c'));
+    expect(got).toEqual(['[10.1.1.31] a', '[10.1.1.15] b']);
+  });
+});
