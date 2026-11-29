@@ -22,13 +22,13 @@ describe('MetricsSampler', () => {
     let now = 0;
     let body = text(100, 1);
     const s = new MetricsSampler(async () => body, () => now);
-    await s.sample('t', 1);
+    await s.sample('t', [1]);
     now = 60_000;
     body = text(160, 3);
-    await s.sample('t', 1);
+    await s.sample('t', [1]);
     now = 120_000;
     body = text(10, 0);
-    await s.sample('t', 1);
+    await s.sample('t', [1]);
     const snap = s.snapshot('t');
     expect(snap.points.map((p) => [p.requests, p.errors])).toEqual([[60, 2], [10, 0]]);
     expect(snap.haConnections).toBe(4);
@@ -37,10 +37,30 @@ describe('MetricsSampler', () => {
     let now = 0;
     const s = new MetricsSampler(async () => (now === 5 * 60_000 ? null : text(now / 1000, 0)), () => now);
     for (let i = 0; i < 70; i++) {
-      await s.sample('t', 1);
+      await s.sample('t', [1]);
       now += 60_000;
     }
     expect(s.snapshot('t').points.length).toBe(60);
+  });
+  it('sums the replicas, each with its own counter resets', async () => {
+    let now = 0;
+    const bodies: Record<number, string | null> = { 1: text(10, 0), 2: text(20, 1) };
+    const s = new MetricsSampler(async (port) => bodies[port] ?? null, () => now);
+    await s.sample('t', [1, 2]);
+    now = 60_000;
+    bodies[1] = text(15, 0);
+    bodies[2] = text(3, 0); // replica 2 restarted
+    await s.sample('t', [1, 2]);
+    expect(s.snapshot('t')).toEqual({ points: [{ t: 60_000, requests: 8, errors: 0 }], haConnections: 8 });
+    now = 120_000;
+    bodies[2] = null; // replica 2 unreachable: only replica 1 counts
+    bodies[1] = text(20, 0);
+    await s.sample('t', [1, 2]);
+    expect(s.snapshot('t').points.at(-1)).toEqual({ t: 120_000, requests: 5, errors: 0 });
+    expect(s.snapshot('t').haConnections).toBe(4);
+    bodies[1] = null;
+    await s.sample('t', [1, 2]);
+    expect(s.snapshot('t').haConnections).toBeNull();
   });
   it('returns empty snapshot for unknown tunnel', () => {
     expect(new MetricsSampler(async () => null).snapshot('x')).toEqual({ points: [], haConnections: null });
