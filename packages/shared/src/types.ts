@@ -55,7 +55,7 @@ export interface TunnelList { tunnels: TunnelSummary[]; unavailableAccounts: Una
 export type EventType =
   | 'created' | 'deleted' | 'adopted' | 'started' | 'stopped' | 'restarted' | 'config-changed'
   | 'watchdog-degraded' | 'watchdog-restart' | 'watchdog-recovered' | 'watchdog-failing' | 'no-connectivity'
-  | 'cloudflared-updated';
+  | 'cloudflared-updated' | 'link-down' | 'link-up';
 
 export interface TunnelEvent {
   id: number; tunnelId: string | null;

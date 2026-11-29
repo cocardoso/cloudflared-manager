@@ -5,7 +5,8 @@ import { eventDetail } from '../lib/event-detail';
 import { formatDateTime, formatRelative } from '../lib/format';
 
 const DOT: Partial<Record<EventType, string>> = {
-  'watchdog-degraded': 'bg-kumo-warning', 'no-connectivity': 'bg-kumo-warning', 'watchdog-restart': 'bg-kumo-warning',
+  'watchdog-degraded': 'bg-kumo-warning', 'no-connectivity': 'bg-kumo-warning', 'watchdog-restart': 'bg-kumo-warning', 'link-down': 'bg-kumo-warning',
+  'link-up': 'bg-kumo-success',
   'watchdog-failing': 'bg-kumo-danger', deleted: 'bg-kumo-danger',
   'watchdog-recovered': 'bg-kumo-success', created: 'bg-kumo-success', started: 'bg-kumo-success', adopted: 'bg-kumo-success',
 };

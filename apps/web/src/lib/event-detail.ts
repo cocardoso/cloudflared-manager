@@ -11,8 +11,13 @@ export function eventDetail(e: TunnelEvent, t: TFunction): string | null {
     const base = t('eventDetail.routes', { added: routes[1], removed: routes[2] });
     return routes[3] ? `${base} · ${routes[3]}` : base;
   }
-  const attempt = /^Restart attempt (\d+)\/(\d+)$/.exec(e.message);
-  if (attempt) return t('eventDetail.attempt', { n: attempt[1], max: attempt[2] });
+  const attempt = /^Restart attempt (\d+)\/(\d+)(?: \((.+)\))?$/.exec(e.message);
+  if (attempt) {
+    const base = t('eventDetail.attempt', { n: attempt[1], max: attempt[2] });
+    return attempt[3] ? `${base} · ${attempt[3]}` : base;
+  }
+  const link = /^(?:No connectivity|Link back) through (\S+?);?(?: waiting)?$/.exec(e.message);
+  if (link) return link[1]!;
   const version = /^cloudflared is now (.+)$/.exec(e.message);
   if (version) return version[1]!;
   if (e.message === 'Tunnel settings updated') return t('eventDetail.settings');

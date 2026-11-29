@@ -29,7 +29,7 @@ Run before each release, for both deployment targets. Record the observed result
 - [ ] Edit a route of a tunnel whose origin options were set in the dashboard (e.g. HTTP/2 origin): saving works and the options are kept.
 - [ ] Live logs appear in the Logs tab; pause and resume work.
 - [ ] Add two egress IPs (one per internet link) to a tunnel: `systemctl status cloudflared@<id>-r1` is active; the Status tab shows both replicas as *Connected (4/4)* and lists connections from both public IPs; the Logs tab prefixes each line with its IP; after a few minutes of traffic the chart draws one requests line per IP, with a legend.
-- [ ] Unplug one link: the hostname stays reachable; that replica drops to *Partial* or *Not connected*; the Events tab shows *No connectivity through <ip>; waiting* and no *Restart attempt*; the tunnel is not *Degraded*. Plug it back: *Link back through <ip>* and *Connected (4/4)* within about a minute.
+- [ ] Unplug one link: the hostname stays reachable; that replica drops to *Partial* or *Not connected*; the Events tab shows *Link down* with the IP and no *Automatic restart*; the tunnel is not *Degraded*; the dashboard's Replicas column turns that link amber or red. Plug it back: *Link back* and *Connected (4/4)* within about a minute.
 - [ ] Emptying the egress IP list removes `cloudflared@<id>-r1`; an IP not assigned on the host, or `127.0.0.1`, is refused.
 - [ ] The traffic chart appears after a few minutes of use.
 

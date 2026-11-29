@@ -56,10 +56,10 @@ export class Watchdog {
           for (const r of sick) if (r.bindAddress && !(await this.d.probeInternet(r.bindAddress))) down.add(r.key);
           for (const r of replicas) {
             if (down.has(r.key) && !this.linkDown.has(r.key)) {
-              this.d.events.add(row.id, 'no-connectivity', `No connectivity through ${r.bindAddress}; waiting`);
+              this.d.events.add(row.id, 'link-down', `No connectivity through ${r.bindAddress}; waiting`);
               this.linkDown.add(r.key);
             } else if (!down.has(r.key) && this.linkDown.delete(r.key)) {
-              this.d.events.add(row.id, 'watchdog-recovered', `Link back through ${r.bindAddress}`);
+              this.d.events.add(row.id, 'link-up', `Link back through ${r.bindAddress}`);
             }
           }
           const restartable = sick.filter((r) => !down.has(r.key));
