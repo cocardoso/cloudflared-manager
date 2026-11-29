@@ -7,7 +7,7 @@ import { FakeBackend } from './fake-backend';
 import { parseJournalLine, SystemdBackend, type Runner } from './systemd-backend';
 
 const ID = '6ff42ae2-765d-4adf-8112-31c55c1551ef';
-const env = { token: 'eyJhIjoi', metricsPort: 20241, logLevel: 'info' as const, protocol: 'auto' as const };
+const env = { token: 'eyJhIjoi', metricsPort: 20241, logLevel: 'info' as const, protocol: 'auto' as const, edgeBindAddress: null };
 
 describe('env file', () => {
   it('renders and parses', () => {
@@ -19,6 +19,16 @@ describe('env file', () => {
   it('rejects non-uuid ids', () => {
     expect(() => envFilePath('/etc/tm', '../x')).toThrow();
     expect(envFilePath('/etc/tm', ID)).toBe(`/etc/tm/tunnels/${ID}.env`);
+  });
+  it('accepts replica keys r1..r3', () => {
+    expect(envFilePath('/etc/tm', `${ID}-r2`)).toBe(`/etc/tm/tunnels/${ID}-r2.env`);
+    expect(() => envFilePath('/etc/tm', `${ID}-r4`)).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+  });
+  it('binds to the egress IP only when one is set', () => {
+    expect(renderEnvFile(env)).not.toContain('TUNNEL_EDGE_BIND_ADDRESS');
+    const bound = { ...env, edgeBindAddress: '10.1.1.31' };
+    expect(renderEnvFile(bound).split('\n')).toContain('TUNNEL_EDGE_BIND_ADDRESS=10.1.1.31');
+    expect(parseEnvFile(renderEnvFile(bound))).toEqual(bound);
   });
 });
 

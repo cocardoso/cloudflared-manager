@@ -1,7 +1,11 @@
 import type { LocalState, LogLevel, LogLine, Protocol } from '@tm/shared';
 
 export type { LogLine };
-export interface TunnelEnv { token: string; metricsPort: number; logLevel: LogLevel; protocol: Protocol }
+export interface TunnelEnv {
+  token: string; metricsPort: number; logLevel: LogLevel; protocol: Protocol;
+  /** Source IP for the edge connections (`--edge-bind-address`); null uses the default route. */
+  edgeBindAddress: string | null;
+}
 export interface UnitStatus { state: LocalState; activeSince: string | null; restarts: number }
 
 /** Everything that touches the operating system goes through this interface. */
