@@ -209,6 +209,11 @@ export class TunnelService {
     return { token, metricsPort: r.metricsPort, logLevel: row.logLevel, protocol: row.protocol, edgeBindAddress: r.bindAddress };
   }
 
+  /** Replica units actually installed, including ones a failed change left behind. */
+  private installedKeys(id: string) {
+    return [id, `${id}-r1`, `${id}-r2`, `${id}-r3`].filter((k) => this.d.backend.isInstalled(k));
+  }
+
   private async eachReplica(row: TunnelRow, fn: (key: string) => Promise<void>) {
     for (const r of replicasOf(row)) await fn(r.key);
   }
@@ -274,6 +279,8 @@ export class TunnelService {
     if (patch.name) await api!.renameTunnel(id, patch.name);
     // A tunnel still trying to connect gets the new settings too: they may be what lets it connect.
     const wasRunning = ['active', 'activating'].includes((await this.localStatus(id, row)).state);
+    // Read before saving: a failure here must leave the stored settings matching what runs.
+    const token = envChanged ? await api!.getTunnelToken(id) : null;
     this.d.tunnels.update(id, {
       keepAlive: patch.keepAlive,
       toleranceMinutes: patch.toleranceMinutes,
@@ -282,14 +289,17 @@ export class TunnelService {
       egressIps: egressChanged ? patch.egressIps : undefined,
       ...(patch.keepAlive === true && !row.keepAlive ? WATCHDOG_RESET : {}),
     });
-    if (envChanged) {
-      const token = await api!.getTunnelToken(id);
+    if (token) {
       const next = this.d.tunnels.get(id)!;
       const keys = new Set(replicasOf(next).map((r) => r.key));
-      for (const r of replicasOf(row)) if (!keys.has(r.key)) await this.d.backend.uninstall(r.key);
+      for (const k of this.installedKeys(id)) if (!keys.has(k)) await this.d.backend.uninstall(k);
       for (const r of replicasOf(next)) {
         if (this.d.backend.isInstalled(r.key)) await this.d.backend.updateEnv(r.key, this.envFor(next, token, r));
-        else await this.d.backend.install(r.key, this.envFor(next, token, r));
+        else {
+          await this.d.backend.install(r.key, this.envFor(next, token, r));
+          // Marks it stopped (Docker) so a boot does not start one replica of a tunnel the user stopped.
+          if (!wasRunning) await this.d.backend.stop(r.key);
+        }
       }
       if (wasRunning) {
         await this.eachReplica(next, (k) => this.d.backend.restart(k));
@@ -350,10 +360,7 @@ export class TunnelService {
     const api = this.d.api(account?.id ?? accounts[0]?.id ?? '');
     // Read before removal so the deletion event stays named even when older events were pruned.
     const name = account ? (await api.getTunnel(id).catch(() => null))?.name : undefined;
-    const row = this.d.tunnels.get(id);
-    for (const r of row ? replicasOf(row) : [{ key: id }]) {
-      if (this.d.backend.isInstalled(r.key)) await this.d.backend.uninstall(r.key);
-    }
+    for (const k of this.installedKeys(id)) await this.d.backend.uninstall(k);
     if (account) await api.cleanupConnections(id).catch(ignore('TUNNEL_NOT_FOUND', 'CF_API_ERROR'));
     const zones = new Set((await this.d.accounts.listAll()).flatMap((a) => a.zones.map((z) => z.id)));
     const leftBehind: string[] = [];

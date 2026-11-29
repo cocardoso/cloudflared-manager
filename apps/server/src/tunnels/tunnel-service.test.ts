@@ -489,6 +489,30 @@ describe('egress IPs', () => {
     expect(env.backend.calls).toEqual(expect.arrayContaining([`uninstall ${t.id}`, `uninstall ${t.id}-r1`]));
     expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(false);
   });
+  it('keeps the previous IPs when the tunnel token cannot be read', async () => {
+    const t = await env.service.create('home');
+    env.cf.state.failNext(/\/token$/, 429, [{ code: 971, message: 'Please wait' }]);
+    await expect(env.service.update(t.id, { egressIps: twoIps })).rejects.toBeTruthy();
+    expect(env.tunnels.get(t.id)!.egressIps).toEqual([]);
+    expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(false);
+  });
+  it('removes replicas left on disk that the list no longer names', async () => {
+    const t = await env.service.create('home');
+    await env.backend.install(`${t.id}-r2`, { token: 't', metricsPort: 22241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '10.1.1.15' });
+    await env.service.update(t.id, { egressIps: ['10.1.1.31'] });
+    expect(env.backend.isInstalled(`${t.id}-r2`)).toBe(false);
+    await env.backend.install(`${t.id}-r3`, { token: 't', metricsPort: 23241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '10.1.1.15' });
+    await env.service.delete(t.id);
+    expect(env.backend.isInstalled(`${t.id}-r3`)).toBe(false);
+  });
+  it('keeps new replicas of a stopped tunnel stopped', async () => {
+    const t = await env.service.create('home');
+    await env.service.stop(t.id);
+    env.backend.calls.length = 0;
+    await env.service.update(t.id, { egressIps: twoIps });
+    expect(env.backend.calls).toContain(`stop ${t.id}-r1`);
+    expect(env.backend.calls.filter((c) => /^(start|restart) /.test(c))).toEqual([]);
+  });
   it('reports the most significant replica state', async () => {
     const t = await env.service.create('home');
     await env.service.update(t.id, { egressIps: twoIps });

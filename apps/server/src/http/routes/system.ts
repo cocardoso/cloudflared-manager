@@ -2,6 +2,7 @@ import type { CloudflaredVersionInfo } from '@tm/shared';
 import type { FastifyInstance } from 'fastify';
 import { AppError } from '../../errors';
 import { compareVersions } from '../../system/cloudflared-info';
+import { replicasOf } from '../../tunnels/replicas';
 import type { AppContext } from '../context';
 
 export async function systemRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -20,8 +21,8 @@ export async function systemRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new AppError('CLOUDFLARED_UPDATE_UNSUPPORTED', 'cloudflared is bundled in the container image', 409);
     }
     await ctx.backend.upgradeCloudflared();
-    for (const row of ctx.tunnels.list()) {
-      if ((await ctx.backend.status(row.id)).state === 'active') await ctx.backend.restart(row.id);
+    for (const r of ctx.tunnels.list().flatMap(replicasOf)) {
+      if ((await ctx.backend.status(r.key)).state === 'active') await ctx.backend.restart(r.key);
     }
     const result = await info();
     ctx.events.add(null, 'cloudflared-updated', `cloudflared is now ${result.installed}`);
