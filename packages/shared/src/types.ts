@@ -30,16 +30,23 @@ export interface TunnelSummary {
   watchdog: WatchdogState;
   routeCount: number;
   settings: TunnelSettings | null;
+  /** Empty for tunnels not managed here. */
+  replicas: ReplicaStatus[];
+  /** Null for tunnels not managed here. */
+  load: TunnelLoad | null;
 }
 
 /** One cloudflared process of a tunnel on this host, with its edge connections up right now (normally 4). */
-export interface ReplicaStatus { bindAddress: string | null; state: LocalState; activeSince: string | null; connections: number }
-
-export interface TunnelDetail extends TunnelSummary {
-  routes: Route[]; configVersion: number;
-  /** Empty for tunnels not managed here. */
-  replicas: ReplicaStatus[];
+export interface ReplicaStatus {
+  bindAddress: string | null; state: LocalState; activeSince: string | null; connections: number;
+  /** Requests in the last sampled minute; null before the first two samples. */
+  requestsPerMin: number | null;
 }
+
+/** Requests per minute: the last sampled minute and up to the last 15 minutes, oldest first. */
+export interface TunnelLoad { requestsPerMin: number | null; recent: number[] }
+
+export interface TunnelDetail extends TunnelSummary { routes: Route[]; configVersion: number }
 
 /** An account whose tunnels could not be listed (e.g. the token lacks Tunnel permission there). */
 export interface UnavailableAccount extends AccountRef { code: ErrorCode }

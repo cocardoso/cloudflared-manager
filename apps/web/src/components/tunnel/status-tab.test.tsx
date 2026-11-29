@@ -10,7 +10,7 @@ const tunnel: TunnelDetail = {
   id: ID, name: 'home', account: { id: 'a'.repeat(32), name: 'Home Lab' }, createdAt: '2026-09-01T12:00:00Z', remote: true, managedHere: true,
   edgeStatus: 'healthy', connections: [{ coloName: 'gru01', openedAt: '', originIp: '10.0.0.2', clientVersion: '2026.6.1' }],
   local: 'active', activeSince: null, watchdog: 'healthy', routeCount: 0,
-  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] }, routes: [], configVersion: 1, replicas: [],
+  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] }, routes: [], configVersion: 1, replicas: [], load: null,
 };
 
 beforeEach(async () => {
@@ -37,9 +37,9 @@ describe('StatusTab', () => {
       ...tunnel,
       settings: { ...tunnel.settings!, egressIps: ['10.1.1.31', '10.1.1.15'] },
       replicas: [
-        { bindAddress: '10.1.1.31', state: 'active', activeSince: '2026-11-29T12:00:00Z', connections: 4 },
-        { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, connections: 0 },
-        { bindAddress: '10.1.1.40', state: 'active', activeSince: null, connections: 1 },
+        { bindAddress: '10.1.1.31', state: 'active', activeSince: '2026-11-29T12:00:00Z', connections: 4, requestsPerMin: null },
+        { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, connections: 0, requestsPerMin: null },
+        { bindAddress: '10.1.1.40', state: 'active', activeSince: null, connections: 1, requestsPerMin: null },
       ],
     }} />);
     const card = screen.getByText('Replicas').closest('[data-replicas]') as HTMLElement;
@@ -54,7 +54,7 @@ describe('StatusTab', () => {
   });
   it('hides the replicas card without egress IPs', async () => {
     mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null, links: [] }) });
-    renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, connections: 4 }] }} />);
+    renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, connections: 4, requestsPerMin: null }] }} />);
     expect(screen.queryByText('Replicas')).toBeNull();
   });
 });

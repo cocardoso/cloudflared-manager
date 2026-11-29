@@ -577,15 +577,45 @@ describe('replica status', () => {
     env.probed.length = 0;
     const d = await env.service.get(t.id);
     expect(d.replicas).toEqual([
-      { bindAddress: '10.1.1.31', state: 'active', activeSince: expect.any(String), connections: 4 },
-      { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, connections: 0 },
+      { bindAddress: '10.1.1.31', state: 'active', activeSince: expect.any(String), connections: 4, requestsPerMin: null },
+      { bindAddress: '10.1.1.15', state: 'failed', activeSince: null, connections: 0, requestsPerMin: null },
     ]);
     expect(env.probed).toEqual([20241]);
   });
   it('reports one unbound replica without egress IPs and none for tunnels not managed here', async () => {
     const t = await env.service.create('home');
-    expect((await env.service.get(t.id)).replicas).toEqual([{ bindAddress: null, state: 'active', activeSince: expect.any(String), connections: 4 }]);
+    expect((await env.service.get(t.id)).replicas).toEqual([{ bindAddress: null, state: 'active', activeSince: expect.any(String), connections: 4, requestsPerMin: null }]);
     const other = await env.api.createTunnel('elsewhere');
     expect((await env.service.get(other.id)).replicas).toEqual([]);
+  });
+});
+
+describe('dashboard replicas and load', () => {
+  const pt = (t: number, requests: number) => ({ t, requests, errors: 0 });
+  it('lists each tunnel with its replicas and recent load', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    env.metrics[t.id] = {
+      points: [pt(1, 5), pt(2, 9)], haConnections: 8,
+      links: [{ egressIp: '10.1.1.31', points: [pt(1, 3), pt(2, 6)] }, { egressIp: '10.1.1.15', points: [pt(1, 2), pt(2, 3)] }],
+    };
+    const [s] = (await env.service.list()).tunnels;
+    expect(s!.replicas.map((r) => [r.bindAddress, r.connections, r.requestsPerMin])).toEqual([['10.1.1.31', 4, 6], ['10.1.1.15', 4, 3]]);
+    expect(s!.load).toEqual({ requestsPerMin: 9, recent: [5, 9] });
+  });
+  it('gives a single unbound replica the tunnel total and keeps at most 15 points', async () => {
+    const t = await env.service.create('home');
+    env.metrics[t.id] = { points: Array.from({ length: 20 }, (_, i) => pt(i, i)), haConnections: 4, links: [] };
+    const [s] = (await env.service.list()).tunnels;
+    expect(s!.replicas[0]!.requestsPerMin).toBe(19);
+    expect(s!.load!.recent).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  });
+  it('has no replicas and no load for tunnels not managed here, and no rate before the first sample', async () => {
+    await env.api.createTunnel('elsewhere');
+    const t = await env.service.create('home');
+    const list = (await env.service.list()).tunnels;
+    const other = list.find((x) => x.name === 'elsewhere')!;
+    expect([other.replicas, other.load]).toEqual([[], null]);
+    expect(list.find((x) => x.id === t.id)!.load).toEqual({ requestsPerMin: null, recent: [] });
   });
 });

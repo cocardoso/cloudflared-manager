@@ -1,3 +1,4 @@
+import type { MetricsSnapshot } from '@tm/shared';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,12 +27,14 @@ export async function makeTunnelEnv(opts: { second?: boolean; isEnabled?: (id: s
   const repos = { tunnels: new TunnelRepo(db), dns: new DnsRepo(db), events: new EventRepo(db) };
   const used: string[] = [];
   const probed: number[] = [];
+  const metrics: Record<string, MetricsSnapshot> = {};
   const makeService = () => new TunnelService({ api: apiFor, accounts, backend, ...repos, onAccountUsed: (id) => used.push(id), accountName: (id) => names[id],
     localAddresses: () => ['127.0.0.1', '10.1.1.4', '10.1.1.15', '10.1.1.31'],
-    readyConnections: async (port: number) => (probed.push(port), 4) });
+    readyConnections: async (port: number) => (probed.push(port), 4),
+    metricsOf: (id: string) => metrics[id] ?? { points: [], haConnections: null, links: [] } });
   const service = makeService();
   return {
-    cf, db, backend, etcDir, accounts, service, makeService, used, probed, ...repos,
+    cf, db, backend, etcDir, accounts, service, makeService, used, probed, metrics, ...repos,
     /** Direct API access to "Home Lab" and "Second Org". */
     api: apiFor(FAKE_ACCOUNT.id),
     api2: apiFor(SECOND_ACCOUNT.id),

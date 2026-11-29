@@ -79,13 +79,14 @@ export function createContext(
   const tunnels = new TunnelRepo(db);
   const dns = new DnsRepo(db);
   const events = new EventRepo(db);
+  const sampler = new MetricsSampler();
   return {
     config, db, settings, backend, tunnels, dns, events, cfClient, accounts, api,
     admin: new AdminRepo(db),
     sessions: new SessionStore(db),
-    sampler: new MetricsSampler(),
+    sampler,
     service: new TunnelService({ api, accounts, backend, tunnels, dns, events, onAccountUsed: (id) => settings.setLastAccountId(id),
-      accountName: (id) => settings.accountNames()[id],
+      accountName: (id) => settings.accountNames()[id], metricsOf: (id) => sampler.snapshot(id),
     }),
     latestVersion: overrides.latestVersion ?? (() => latestCloudflaredVersion()),
   };

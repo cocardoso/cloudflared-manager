@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os';
-import type { AccountRef, LogLine, ReplicaStatus, RoutesUpdate, TunnelDetail, TunnelList, TunnelSummary, UnavailableAccount, UpdateTunnel } from '@tm/shared';
+import type { AccountRef, LogLine, MetricsSnapshot, ReplicaStatus, RoutesUpdate, TunnelDetail, TunnelList, TunnelSummary, UnavailableAccount, UpdateTunnel } from '@tm/shared';
 import type { AccountDirectory, AccountInfo } from '../cloudflare/account-directory';
 import type { CfApi } from '../cloudflare/api';
 import type { CfTunnel, CfZone } from '../cloudflare/types';
@@ -27,7 +27,12 @@ interface Deps {
   /** IPs assigned on this host; egress IPs must be among them. */
   localAddresses?: () => string[];
   readyConnections?: (metricsPort: number) => Promise<number>;
+  /** The tunnel's sampled traffic, for the load shown in listings. */
+  metricsOf?: (id: string) => MetricsSnapshot;
 }
+
+const LOAD_POINTS = 15;
+const lastRate = (points: { requests: number }[] | undefined) => points?.at(-1)?.requests ?? null;
 
 const hostAddresses = () => Object.values(networkInterfaces()).flat().map((i) => i!.address);
 
@@ -83,24 +88,23 @@ export class TunnelService {
     throw new AppError('TUNNEL_NOT_FOUND', 'Tunnel not found in any account', 404);
   }
 
-  private async replicaStatus(row: TunnelRow | null): Promise<ReplicaStatus[]> {
-    if (!row) return [];
+  private async replicaStatus(row: TunnelRow, m: MetricsSnapshot | undefined): Promise<ReplicaStatus[]> {
     return Promise.all(replicasOf(row).map(async (r) => {
       const st = await this.d.backend.status(r.key);
       const connections = st.state === 'active' ? await (this.d.readyConnections ?? readyConnections)(r.metricsPort) : 0;
-      return { bindAddress: r.bindAddress, state: st.state, activeSince: st.activeSince, connections };
+      const points = r.bindAddress ? m?.links.find((l) => l.egressIp === r.bindAddress)?.points : m?.points;
+      return { bindAddress: r.bindAddress, state: st.state, activeSince: st.activeSince, connections, requestsPerMin: lastRate(points) };
     }));
   }
 
-  /** The replicas' aggregated state; activeSince is the first replica's. */
-  private async localStatus(id: string, row: TunnelRow | null) {
-    const all = await Promise.all((row ? replicasOf(row) : [{ key: id }]).map((r) => this.d.backend.status(r.key)));
-    const state = aggregateState(all.map((s) => s.state));
-    return { state, activeSince: state === 'active' ? all[0]!.activeSince : null };
-  }
-
   private async summarize(t: CfTunnel, row: TunnelRow | null, routeCount: number, account: AccountRef): Promise<TunnelSummary> {
-    const local = await this.localStatus(t.id, row);
+    const m = row ? this.d.metricsOf?.(t.id) : undefined;
+    const replicas = row ? await this.replicaStatus(row, m) : [];
+    // The tunnel's state is its replicas' most significant one; activeSince is the first replica's.
+    const local = row
+      ? { state: aggregateState(replicas.map((r) => r.state)), activeSince: replicas[0]!.activeSince }
+      : await this.d.backend.status(t.id);
+    const load = row ? { requestsPerMin: lastRate(m?.points), recent: (m?.points ?? []).slice(-LOAD_POINTS).map((p) => p.requests) } : null;
     return {
       id: t.id,
       name: t.name,
@@ -113,12 +117,14 @@ export class TunnelService {
         coloName: c.colo_name, openedAt: c.opened_at, originIp: c.origin_ip, clientVersion: c.client_version,
       })),
       local: local.state,
-      activeSince: local.activeSince,
+      activeSince: local.state === 'active' ? local.activeSince : null,
       watchdog: !row || !row.keepAlive ? 'disabled' : row.watchdogState,
       routeCount,
       settings: row
         ? { keepAlive: row.keepAlive, toleranceMinutes: row.toleranceMinutes, logLevel: row.logLevel, protocol: row.protocol, metricsPort: row.metricsPort, egressIps: row.egressIps }
         : null,
+      replicas,
+      load,
     };
   }
 
@@ -194,7 +200,7 @@ export class TunnelService {
   async get(id: string): Promise<TunnelDetail> {
     const row = this.d.tunnels.get(id);
     const ghost = async (account: AccountRef, name?: string) =>
-      ({ ...(await this.summarize(this.ghost(row!, name), row, 0, account)), routes: [], configVersion: 0, replicas: await this.replicaStatus(row) });
+      ({ ...(await this.summarize(this.ghost(row!, name), row, 0, account)), routes: [], configVersion: 0 });
     let account: AccountInfo;
     try {
       account = await this.accountOf(id);
@@ -213,7 +219,7 @@ export class TunnelService {
     }
     const { version, config } = t.config_src === 'cloudflare' ? await api.getConfig(id) : { version: 0, config: { ingress: [] } };
     const routes = configToRoutes(config);
-    return { ...(await this.summarize(t, row, routes.length, ref(account))), routes, configVersion: version, replicas: await this.replicaStatus(row) };
+    return { ...(await this.summarize(t, row, routes.length, ref(account))), routes, configVersion: version };
   }
 
   private envFor(row: TunnelRow, token: string, r: Replica): TunnelEnv {
@@ -505,7 +511,6 @@ export class TunnelService {
     );
     // Everything the answer needs is known already; reading it back from Cloudflare only adds waiting.
     const routes = configToRoutes(config);
-    const row = this.d.tunnels.get(id);
-    return { ...(await this.summarize(t, row, routes.length, ref(account))), routes, configVersion: version, replicas: await this.replicaStatus(row) };
+    return { ...(await this.summarize(t, this.d.tunnels.get(id), routes.length, ref(account))), routes, configVersion: version };
   }
 }
