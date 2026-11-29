@@ -14,6 +14,7 @@ async function setup() {
   let now = 0;
   let ready: boolean | ((port: number) => boolean) = true;
   let internet = true;
+  const linkDown = new Set<string>();
   const db = openDatabase(':memory:');
   const tunnels = new TunnelRepo(db);
   const events = new EventRepo(db, () => now);
@@ -21,13 +22,13 @@ async function setup() {
   tunnels.insert(ID, 20241, 'a'.repeat(32));
   await backend.install(ID, { token: 't', metricsPort: 20241, logLevel: 'info', protocol: 'auto', edgeBindAddress: null });
   await backend.start(ID);
-  const wd = new Watchdog({ tunnels, backend, events, probeReady: async (port) => (typeof ready === 'function' ? ready(port) : ready), probeInternet: async () => internet, now: () => now });
+  const wd = new Watchdog({ tunnels, backend, events, probeReady: async (port) => (typeof ready === 'function' ? ready(port) : ready), probeInternet: async (ip?: string) => internet && !(ip && linkDown.has(ip)), now: () => now });
   const set = (o: { now?: number; ready?: boolean | ((port: number) => boolean); internet?: boolean }) => {
     now = o.now ?? now;
     ready = o.ready ?? ready;
     internet = o.internet ?? internet;
   };
-  return { wd, tunnels, backend, events, set };
+  return { wd, tunnels, backend, events, set, linkDown };
 }
 
 describe('Watchdog.tick', () => {
@@ -141,6 +142,41 @@ describe('Watchdog with replicas', () => {
     });
     await e.wd.tick();
     expect(e.backend.calls).not.toContain(`restart ${ID}-r1`);
+  });
+  it('waits instead of restarting a replica whose own link is down', async () => {
+    const e = await withReplicas();
+    e.linkDown.add('10.1.1.15');
+    e.set({ ready: (port) => port !== 21241 });
+    await e.wd.tick();
+    e.set({ now: 600_000 });
+    await e.wd.tick();
+    expect(e.backend.calls).toEqual([]);
+    expect(e.tunnels.get(ID)!.watchdogState).toBe('healthy');
+    const msgs = e.events.list({ tunnelId: ID }).map((x) => [x.type, x.message]);
+    expect(msgs).toEqual([['no-connectivity', 'No connectivity through 10.1.1.15; waiting']]);
+  });
+  it('restarts that replica again once its link is back', async () => {
+    const e = await withReplicas();
+    e.linkDown.add('10.1.1.15');
+    e.set({ ready: (port) => port !== 21241 });
+    await e.wd.tick();
+    e.linkDown.clear();
+    await e.wd.tick();
+    e.set({ now: 120_000 });
+    await e.wd.tick();
+    expect(e.backend.calls).toEqual([`restart ${ID}-r1`]);
+    expect(e.events.list({ tunnelId: ID }).map((x) => x.message)).toContain('Link back through 10.1.1.15');
+  });
+  it('treats every link down as no connectivity', async () => {
+    const e = await withReplicas();
+    e.linkDown.add('10.1.1.15');
+    e.linkDown.add('10.1.1.31');
+    e.set({ ready: false });
+    await e.wd.tick();
+    e.set({ now: 600_000 });
+    await e.wd.tick();
+    expect(e.backend.calls).toEqual([]);
+    expect(e.tunnels.get(ID)!.watchdogState).toBe('degraded');
   });
   it('leaves a tunnel the user stopped alone', async () => {
     const e = await withReplicas();

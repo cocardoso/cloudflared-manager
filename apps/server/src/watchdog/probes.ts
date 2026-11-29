@@ -20,9 +20,10 @@ export async function readyConnections(port: number, timeoutMs = 3000) {
   }
 }
 
-export function probeInternet(host = 'api.cloudflare.com', port = 443, timeoutMs = 3000) {
+/** `localAddress` tests one egress IP's own link instead of the default route. */
+export function probeInternet(localAddress?: string, host = 'api.cloudflare.com', port = 443, timeoutMs = 3000) {
   return new Promise<boolean>((resolve) => {
-    const s = connect({ host, port });
+    const s = connect({ host, port, localAddress });
     const done = (ok: boolean) => {
       s.destroy();
       resolve(ok);
