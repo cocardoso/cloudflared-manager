@@ -44,6 +44,8 @@ export const MIGRATIONS: string[] = [
   `,
   // Until when the watchdog lets a tunnel the user just (re)started connect without judging it.
   `alter table tunnels add column grace_until integer;`,
+  // Egress IPs (JSON array): one cloudflared replica bound to each.
+  `alter table tunnels add column egress_ips text not null default '[]';`,
 ];
 
 export function openDatabase(path: string): Db {

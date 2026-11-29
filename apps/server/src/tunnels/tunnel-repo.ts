@@ -16,12 +16,14 @@ export interface TunnelRow {
   nextRestartAt: number | null;
   /** The watchdog does not count the tunnel as unhealthy before this time (ms). */
   graceUntil: number | null;
+  /** One replica per IP; see replicasOf. */
+  egressIps: string[];
 }
 
 interface Raw {
   id: string; account_id: string | null; metrics_port: number; keep_alive: number; tolerance_minutes: number; log_level: string; protocol: string;
   watchdog_state: string; degraded_since: number | null; restart_attempts: number; next_restart_at: number | null;
-  grace_until: number | null;
+  grace_until: number | null; egress_ips: string;
 }
 
 const toRow = (r: Raw): TunnelRow => ({
@@ -37,12 +39,13 @@ const toRow = (r: Raw): TunnelRow => ({
   restartAttempts: r.restart_attempts,
   nextRestartAt: r.next_restart_at,
   graceUntil: r.grace_until,
+  egressIps: JSON.parse(r.egress_ips) as string[],
 });
 
 const COLS: Record<keyof Omit<TunnelRow, 'id'>, string> = {
   accountId: 'account_id', metricsPort: 'metrics_port', keepAlive: 'keep_alive', toleranceMinutes: 'tolerance_minutes', logLevel: 'log_level',
   protocol: 'protocol', watchdogState: 'watchdog_state', degradedSince: 'degraded_since', restartAttempts: 'restart_attempts',
-  nextRestartAt: 'next_restart_at', graceUntil: 'grace_until',
+  nextRestartAt: 'next_restart_at', graceUntil: 'grace_until', egressIps: 'egress_ips',
 };
 
 /** Local runtime parameters of tunnels that run on this host. */
@@ -72,7 +75,7 @@ export class TunnelRepo {
     const entries = Object.entries(patch).filter(([, v]) => v !== undefined) as [keyof typeof COLS, unknown][];
     if (!entries.length) return;
     const sql = `update tunnels set ${entries.map(([k]) => `${COLS[k]} = ?`).join(', ')} where id = ?`;
-    const values = entries.map(([, v]) => (typeof v === 'boolean' ? Number(v) : v) as string | number | null);
+    const values = entries.map(([, v]) => (typeof v === 'boolean' ? Number(v) : Array.isArray(v) ? JSON.stringify(v) : v) as string | number | null);
     this.db.prepare(sql).run(...values, id);
   }
 
