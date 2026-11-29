@@ -312,7 +312,9 @@
     "watchdog-recovered": "Wiederhergestellt",
     "watchdog-failing": "Watchdog hat aufgegeben",
     "no-connectivity": "Kein Internet",
-    "cloudflared-updated": "cloudflared aktualisiert"
+    "cloudflared-updated": "cloudflared aktualisiert",
+    "link-down": "Leitung ausgefallen",
+    "link-up": "Leitung wieder da"
   },
   "eventDetail": {
     "routes": "{{added}} hinzugefügt, {{removed}} entfernt",

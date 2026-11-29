@@ -108,7 +108,7 @@ With two internet links, one tunnel can leave through both: Cloudflare spreads t
    then `touch /etc/network/.pve-ignore.interfaces && ifreload -a`. Keep these IPs out of the router's DHCP pool.
 2. On the router, add a policy route per IP: source `10.1.1.31` → link A only, source `10.1.1.15` → link B only.
 3. Check each path: `curl --interface 10.1.1.31 https://ifconfig.me` and `curl --interface 10.1.1.15 https://ifconfig.me` must print the two different public IPs.
-4. In the tunnel's **Settings**, add both IPs as egress IPs and save. The **Status** tab then lists connections from both public IPs.
+4. In the tunnel's **Settings**, add both IPs as egress IPs and save. The **Status** tab then lists connections from both public IPs, and the dashboard's **Replicas** column shows each link's health (green 4/4, amber partial, red down) next to its requests per minute; the **Load** column shows every tunnel's requests per minute with a sparkline of the last 15 minutes.
 
 What you see on the tunnel's **Status** tab:
 
@@ -116,7 +116,7 @@ What you see on the tunnel's **Status** tab:
 - **Traffic**: one requests line per egress IP plus total errors, with a legend showing each line's value for the last minute. Cloudflare picks the replica for each request, so the split between links is not exactly even.
 - **Logs**: each line starts with its replica's egress IP, e.g. `[10.1.1.31]`.
 
-When a replica's own link is down, the watchdog does not restart it — restarting cannot bring a link back. It records *No connectivity through &lt;ip&gt;; waiting* once and *Link back through &lt;ip&gt;* when it returns; the tunnel keeps serving through the other links. If every link is down, it behaves as without internet.
+When a replica's own link is down, the watchdog does not restart it — restarting cannot bring a link back. It records a *Link down* event with the IP once and *Link back* when it returns; the tunnel keeps serving through the other links. If every link is down, it behaves as without internet.
 
 The app refuses IPs that are not assigned on the host, and loopback or link-local addresses. In Docker, the container only sees the host's IPs with `network_mode: host`.
 

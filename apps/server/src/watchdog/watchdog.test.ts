@@ -153,7 +153,7 @@ describe('Watchdog with replicas', () => {
     expect(e.backend.calls).toEqual([]);
     expect(e.tunnels.get(ID)!.watchdogState).toBe('healthy');
     const msgs = e.events.list({ tunnelId: ID }).map((x) => [x.type, x.message]);
-    expect(msgs).toEqual([['no-connectivity', 'No connectivity through 10.1.1.15; waiting']]);
+    expect(msgs).toEqual([['link-down', 'No connectivity through 10.1.1.15; waiting']]);
   });
   it('restarts that replica again once its link is back', async () => {
     const e = await withReplicas();
@@ -165,7 +165,7 @@ describe('Watchdog with replicas', () => {
     e.set({ now: 120_000 });
     await e.wd.tick();
     expect(e.backend.calls).toEqual([`restart ${ID}-r1`]);
-    expect(e.events.list({ tunnelId: ID }).map((x) => x.message)).toContain('Link back through 10.1.1.15');
+    expect(e.events.list({ tunnelId: ID }).map((x) => [x.type, x.message])).toContainEqual(['link-up', 'Link back through 10.1.1.15']);
   });
   it('treats every link down as no connectivity', async () => {
     const e = await withReplicas();

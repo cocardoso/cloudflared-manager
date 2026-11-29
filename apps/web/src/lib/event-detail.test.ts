@@ -22,6 +22,11 @@ describe('eventDetail', () => {
     expect(eventDetail(ev('watchdog-restart', 'Restart attempt 2/5'), t)).toBe('Tentativa 2 de 5');
     expect(eventDetail(ev('cloudflared-updated', 'cloudflared is now 2026.10.0'), t)).toBe('2026.10.0');
   });
+  it('names the egress link of replica events', () => {
+    expect(eventDetail(ev('watchdog-restart', 'Restart attempt 1/5 (10.1.1.31)'), t)).toBe('Tentativa 1 de 5 · 10.1.1.31');
+    expect(eventDetail(ev('link-down', 'No connectivity through 10.1.1.15; waiting'), t)).toBe('10.1.1.15');
+    expect(eventDetail(ev('link-up', 'Link back through 10.1.1.15'), t)).toBe('10.1.1.15');
+  });
   it('shows raw watchdog errors and hides redundant messages', () => {
     expect(eventDetail(ev('watchdog-degraded', 'Watchdog error: boom'), t)).toBe('Watchdog error: boom');
     expect(eventDetail(ev('stopped', 'Tunnel stopped'), t)).toBeNull();
