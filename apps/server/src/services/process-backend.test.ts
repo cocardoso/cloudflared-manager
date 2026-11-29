@@ -7,7 +7,7 @@ import { ProcessBackend } from './process-backend';
 const ID = '6ff42ae2-765d-4adf-8112-31c55c1551ef';
 const ID2 = '7ff42ae2-765d-4adf-8112-31c55c1551ef';
 const FAKE = join(import.meta.dirname, '../../test/fake-cloudflared.mjs');
-const env = { token: 'secret-token-value', metricsPort: 20241, logLevel: 'info' as const, protocol: 'auto' as const };
+const env = { token: 'secret-token-value', metricsPort: 20241, logLevel: 'info' as const, protocol: 'auto' as const, edgeBindAddress: null };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const backends: ProcessBackend[] = [];
 
@@ -105,6 +105,14 @@ describe('ProcessBackend', () => {
     await b.startAll();
     await until(async () => (await b.status(ID)).state === 'active');
     expect((await b.status(ID2)).state).toBe('inactive');
+  });
+
+  it('startAll starts every replica of a tunnel', async () => {
+    const { b } = make();
+    await b.install(ID, env);
+    await b.install(`${ID}-r1`, { ...env, metricsPort: 21241, edgeBindAddress: '127.0.0.1' });
+    await b.startAll();
+    await until(async () => (await b.status(ID)).state === 'active' && (await b.status(`${ID}-r1`)).state === 'active');
   });
 
   it('shutdownAll does not mark tunnels as stopped, so they come back on boot', async () => {

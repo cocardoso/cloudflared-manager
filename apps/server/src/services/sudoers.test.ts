@@ -33,20 +33,25 @@ describe('sudoers policy', () => {
       return { stdout: '', stderr: '', code: 0 };
     };
     const b = new SystemdBackend(mkdtempSync(join(tmpdir(), 'tm-')), run);
-    await b.install(ID, { token: 't', metricsPort: 1, logLevel: 'info', protocol: 'auto' });
-    await b.start(ID);
-    await b.stop(ID);
-    await b.restart(ID);
-    await b.logs(ID, 200);
-    await b.uninstall(ID);
+    for (const key of [ID, `${ID}-r1`, `${ID}-r3`]) {
+      await b.install(key, { token: 't', metricsPort: 1, logLevel: 'info', protocol: 'auto', edgeBindAddress: null });
+      await b.start(key);
+      await b.stop(key);
+      await b.restart(key);
+      await b.logs(key, 200);
+      await b.uninstall(key);
+      calls.push(['journalctl', '-u', `cloudflared@${key}.service`, '-o', 'json', '-n', '0', '-f', '--no-pager']);
+    }
     await b.upgradeCloudflared();
-    calls.push(['journalctl', '-u', `cloudflared@${ID}.service`, '-o', 'json', '-n', '0', '-f', '--no-pager']);
     for (const c of calls) expect(allowed(c), c.join(' ')).toBe(true);
   });
   it('rejects argument smuggling', () => {
     expect(allowed(['systemctl', '--no-block', 'start', `cloudflared@${ID}.service`, '/var/lib/tunnel-manager/evil.service'])).toBe(false);
     expect(allowed(['systemctl', 'enable', 'cloudflared@x.service', '/tmp/evil.service'])).toBe(false);
     expect(allowed(['systemctl', 'enable', 'ssh.service'])).toBe(false);
+    expect(allowed(['systemctl', 'enable', `cloudflared@${ID}-r9.service`])).toBe(false);
+    expect(allowed(['systemctl', 'enable', `cloudflared@${ID}-r1.service.x`])).toBe(false);
+    expect(allowed(['systemctl', '--no-block', 'start', `cloudflared@${ID}-r1-r2.service`])).toBe(false);
     expect(allowed(['journalctl', '-u', `cloudflared@${ID}.service`, '--vacuum-size=1'])).toBe(false);
     expect(allowed(['journalctl', '-u', '*', '-o', 'json', '-n', '5', '--no-pager'])).toBe(false);
   });

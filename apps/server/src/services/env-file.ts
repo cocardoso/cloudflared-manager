@@ -1,12 +1,13 @@
-import { uuidSchema } from '@tm/shared';
+import { replicaKeySchema } from '@tm/shared';
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppError } from '../errors';
 import type { TunnelEnv } from './backend';
 
-export function envFilePath(etcDir: string, tunnelId: string) {
-  if (!uuidSchema.safeParse(tunnelId).success) throw new AppError('VALIDATION_ERROR', 'invalid tunnel id', 400);
-  return join(etcDir, 'tunnels', `${tunnelId}.env`);
+/** `key` is a tunnel id, or `<id>-r<n>` for its extra replicas. */
+export function envFilePath(etcDir: string, key: string) {
+  if (!replicaKeySchema.safeParse(key).success) throw new AppError('VALIDATION_ERROR', 'invalid tunnel id', 400);
+  return join(etcDir, 'tunnels', `${key}.env`);
 }
 
 export function renderEnvFile(env: TunnelEnv) {
@@ -15,6 +16,7 @@ export function renderEnvFile(env: TunnelEnv) {
     `TUNNEL_METRICS=127.0.0.1:${env.metricsPort}`,
     `TUNNEL_LOGLEVEL=${env.logLevel}`,
     `TUNNEL_TRANSPORT_PROTOCOL=${env.protocol}`,
+    ...(env.edgeBindAddress ? [`TUNNEL_EDGE_BIND_ADDRESS=${env.edgeBindAddress}`] : []),
     '',
   ].join('\n');
 }
@@ -28,6 +30,7 @@ export function parseEnvFile(text: string): TunnelEnv {
     metricsPort: Number((kv.TUNNEL_METRICS ?? '').split(':')[1]),
     logLevel: (kv.TUNNEL_LOGLEVEL ?? 'info') as TunnelEnv['logLevel'],
     protocol: (kv.TUNNEL_TRANSPORT_PROTOCOL ?? 'auto') as TunnelEnv['protocol'],
+    edgeBindAddress: kv.TUNNEL_EDGE_BIND_ADDRESS || null,
   };
 }
 

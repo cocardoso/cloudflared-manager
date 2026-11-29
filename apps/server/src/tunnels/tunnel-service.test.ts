@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_ACCOUNT, SECOND_ACCOUNT, SECOND_ZONE } from '../../test/fake-cloudflare';
 import { makeTunnelEnv } from '../../test/helpers';
@@ -430,5 +432,119 @@ describe('inactive accounts', () => {
     const b = await multi.service.create('b', SECOND_ACCOUNT.id);
     multi.cf.state.failNext(/^\/zones$/, 429, [{ code: 971, message: 'Please wait' }]);
     await expect(multi.service.updateRoutes(b.id, upd(0, [route('typo.nowhere.net')]))).rejects.toMatchObject({ code: 'ZONE_NOT_FOUND' });
+  });
+});
+
+describe('egress IPs', () => {
+  const envText = (key: string) => readFileSync(join(env.etcDir, 'tunnels', `${key}.env`), 'utf8');
+  const twoIps = ['10.1.1.31', '10.1.1.15'];
+
+  it('runs one replica bound to each IP and restarts them on a running tunnel', async () => {
+    const t = await env.service.create('home');
+    env.backend.calls.length = 0;
+    const s = await env.service.update(t.id, { egressIps: twoIps });
+    expect(env.backend.calls).toEqual(expect.arrayContaining([`updateEnv ${t.id}`, `install ${t.id}-r1`, `restart ${t.id}`, `restart ${t.id}-r1`]));
+    expect(envText(t.id)).toContain('TUNNEL_EDGE_BIND_ADDRESS=10.1.1.31');
+    expect(envText(`${t.id}-r1`)).toContain('TUNNEL_EDGE_BIND_ADDRESS=10.1.1.15');
+    expect(envText(`${t.id}-r1`)).toContain('TUNNEL_METRICS=127.0.0.1:21241');
+    expect(s.settings?.egressIps).toEqual(twoIps);
+    expect(s.local).toBe('active');
+  });
+  it('goes back to one unbound replica when the list is emptied', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: twoIps });
+    env.backend.calls.length = 0;
+    await env.service.update(t.id, { egressIps: [] });
+    expect(env.backend.calls).toContain(`uninstall ${t.id}-r1`);
+    expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(false);
+    expect(envText(t.id)).not.toContain('TUNNEL_EDGE_BIND_ADDRESS');
+  });
+  it('writes the settings of a stopped tunnel without starting it', async () => {
+    const t = await env.service.create('home');
+    await env.service.stop(t.id);
+    env.backend.calls.length = 0;
+    await env.service.update(t.id, { egressIps: twoIps });
+    expect(env.backend.calls.filter((c) => /^(start|restart) /.test(c))).toEqual([]);
+    expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(true);
+  });
+  it('refuses IPs not assigned on this host before writing anything', async () => {
+    const t = await env.service.create('home');
+    env.backend.calls.length = 0;
+    await expect(env.service.update(t.id, { egressIps: ['10.1.1.31', '10.9.9.9'] }))
+      .rejects.toMatchObject({ code: 'EGRESS_IP_NOT_LOCAL', status: 400, details: { ips: ['10.9.9.9'] } });
+    expect(env.backend.calls).toEqual([]);
+    expect(env.tunnels.get(t.id)!.egressIps).toEqual([]);
+  });
+  it('starts, stops, restarts and deletes every replica', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: twoIps });
+    env.backend.calls.length = 0;
+    await env.service.stop(t.id);
+    await env.service.start(t.id);
+    await env.service.restart(t.id);
+    for (const a of ['stop', 'start', 'restart']) {
+      expect(env.backend.calls).toEqual(expect.arrayContaining([`${a} ${t.id}`, `${a} ${t.id}-r1`]));
+    }
+    await env.service.delete(t.id);
+    expect(env.backend.calls).toEqual(expect.arrayContaining([`uninstall ${t.id}`, `uninstall ${t.id}-r1`]));
+    expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(false);
+  });
+  it('keeps the previous IPs when the tunnel token cannot be read', async () => {
+    const t = await env.service.create('home');
+    env.cf.state.failNext(/\/token$/, 429, [{ code: 971, message: 'Please wait' }]);
+    await expect(env.service.update(t.id, { egressIps: twoIps })).rejects.toBeTruthy();
+    expect(env.tunnels.get(t.id)!.egressIps).toEqual([]);
+    expect(env.backend.isInstalled(`${t.id}-r1`)).toBe(false);
+  });
+  it('removes replicas left on disk that the list no longer names', async () => {
+    const t = await env.service.create('home');
+    await env.backend.install(`${t.id}-r2`, { token: 't', metricsPort: 22241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '10.1.1.15' });
+    await env.service.update(t.id, { egressIps: ['10.1.1.31'] });
+    expect(env.backend.isInstalled(`${t.id}-r2`)).toBe(false);
+    await env.backend.install(`${t.id}-r3`, { token: 't', metricsPort: 23241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '10.1.1.15' });
+    await env.service.delete(t.id);
+    expect(env.backend.isInstalled(`${t.id}-r3`)).toBe(false);
+  });
+  it('keeps new replicas of a stopped tunnel stopped', async () => {
+    const t = await env.service.create('home');
+    await env.service.stop(t.id);
+    env.backend.calls.length = 0;
+    await env.service.update(t.id, { egressIps: twoIps });
+    expect(env.backend.calls).toContain(`stop ${t.id}-r1`);
+    expect(env.backend.calls.filter((c) => /^(start|restart) /.test(c))).toEqual([]);
+  });
+  it('reports the most significant replica state', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: twoIps });
+    env.backend.setState(`${t.id}-r1`, 'activating');
+    expect((await env.service.get(t.id)).local).toBe('activating');
+  });
+});
+
+describe('replica logs', () => {
+  const line = (time: string, message: string) => ({ time, level: 'info' as const, message });
+
+  it('merges the replicas by time and names each one', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:00.000Z', 'b'));
+    expect((await env.service.logs(t.id, 2)).map((l) => l.message)).toEqual(['[10.1.1.15] b', '[10.1.1.31] a']);
+  });
+  it('leaves a single replica unprefixed', async () => {
+    const t = await env.service.create('home');
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:01.000Z', 'a'));
+    expect((await env.service.logs(t.id, 1)).map((l) => l.message)).toEqual(['a']);
+  });
+  it('follows every replica and unsubscribes them all', async () => {
+    const t = await env.service.create('home');
+    await env.service.update(t.id, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    const got: string[] = [];
+    const off = env.service.followLogs(t.id, (l) => got.push(l.message));
+    env.backend.emitLog(t.id, line('2099-01-01T00:00:00.000Z', 'a'));
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:00.000Z', 'b'));
+    off();
+    env.backend.emitLog(`${t.id}-r1`, line('2099-01-01T00:00:01.000Z', 'c'));
+    expect(got).toEqual(['[10.1.1.31] a', '[10.1.1.15] b']);
   });
 });

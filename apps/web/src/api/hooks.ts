@@ -84,9 +84,9 @@ export function useErrorMessage() {
   const { t } = useTranslation();
   return (e: unknown) => {
     if (e instanceof ApiError) {
-      const d = (e.details ?? {}) as { permission?: string; accountName?: string; accounts?: string[]; cloudflare?: { code: number; message: string }[] };
+      const d = (e.details ?? {}) as { permission?: string; accountName?: string; accounts?: string[]; ips?: string[]; cloudflare?: { code: number; message: string }[] };
       const key = e.code === 'CF_PERMISSION_MISSING' && d.accountName ? 'errors.CF_PERMISSION_MISSING_ACCOUNT' : `errors.${e.code}`;
-      const text = t(key, { permission: d.permission, account: d.accountName, accounts: d.accounts?.join(', '), defaultValue: e.message });
+      const text = t(key, { permission: d.permission, account: d.accountName, accounts: d.accounts?.join(', '), ips: d.ips?.join(', '), defaultValue: e.message });
       const cf = Array.isArray(d.cloudflare) ? d.cloudflare.map((x) => `${x.code} ${x.message}`).join('; ') : '';
       return cf ? `${text} ${t('errors.cloudflareSaid', { detail: cf })}` : text;
     }

@@ -38,13 +38,13 @@ export async function tunnelRoutes(app: FastifyInstance, ctx: AppContext) {
   app.put('/tunnels/:id/routes', (req) => s.updateRoutes(idOf(req), routesUpdateSchema.parse(req.body)));
   app.get('/tunnels/:id/events', (req) => ctx.events.list({ tunnelId: idOf(req), limit: limitOf((req.query as { limit?: string }).limit, 100) }));
   app.get('/tunnels/:id/metrics', async (req) => ctx.sampler.snapshot(idOf(req)));
-  app.get('/tunnels/:id/logs', (req) => ctx.backend.logs(idOf(req), limitOf((req.query as { lines?: string }).lines, 200)));
+  app.get('/tunnels/:id/logs', (req) => s.logs(idOf(req), limitOf((req.query as { lines?: string }).lines, 200)));
   app.get('/tunnels/:id/logs/stream', (req, reply) => {
     const id = idOf(req);
     reply.hijack();
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     reply.raw.write(': connected\n\n');
-    const unsubscribe = ctx.backend.followLogs(id, (line) => reply.raw.write(`data: ${JSON.stringify(line)}\n\n`));
+    const unsubscribe = s.followLogs(id, (line) => reply.raw.write(`data: ${JSON.stringify(line)}\n\n`));
     const ping = setInterval(() => reply.raw.write(': ping\n\n'), 15_000);
     req.raw.on('close', () => {
       clearInterval(ping);

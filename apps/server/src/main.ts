@@ -3,6 +3,7 @@ import { buildApp } from './http/app';
 import { createContext } from './http/context';
 import { ProcessBackend } from './services/process-backend';
 import { probeInternet, probeReady } from './watchdog/probes';
+import { replicasOf } from './tunnels/replicas';
 import { Watchdog } from './watchdog/watchdog';
 
 const config = loadConfig();
@@ -12,7 +13,7 @@ const app = await buildApp(ctx);
 const watchdog = new Watchdog({ tunnels: ctx.tunnels, backend: ctx.backend, events: ctx.events, probeReady, probeInternet });
 watchdog.start(30_000);
 const metricsTimer = setInterval(() => {
-  for (const t of ctx.tunnels.list()) void ctx.sampler.sample(t.id, t.metricsPort);
+  for (const t of ctx.tunnels.list()) void ctx.sampler.sample(t.id, replicasOf(t).map((r) => r.metricsPort));
 }, 60_000);
 
 const supervisor = ctx.backend instanceof ProcessBackend ? ctx.backend : null;

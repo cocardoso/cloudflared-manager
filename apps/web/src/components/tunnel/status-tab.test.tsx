@@ -10,7 +10,7 @@ const tunnel: TunnelDetail = {
   id: ID, name: 'home', account: { id: 'a'.repeat(32), name: 'Home Lab' }, createdAt: '2026-09-01T12:00:00Z', remote: true, managedHere: true,
   edgeStatus: 'healthy', connections: [{ coloName: 'gru01', openedAt: '', originIp: '10.0.0.2', clientVersion: '2026.6.1' }],
   local: 'active', activeSince: null, watchdog: 'healthy', routeCount: 0,
-  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241 }, routes: [], configVersion: 1,
+  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] }, routes: [], configVersion: 1,
 };
 
 beforeEach(async () => {

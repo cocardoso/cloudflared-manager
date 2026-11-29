@@ -264,6 +264,22 @@ describe('tunnels API', () => {
       .toEqual({ installed: '2026.9.1', latest: '2026.10.0', updateAvailable: true, canSelfUpdate: true });
     expect((await app.inject({ method: 'POST', url: '/api/system/cloudflared/update', headers: h })).statusCode).toBe(200);
   });
+  it('restarts every running replica after updating cloudflared', async () => {
+    await app.close();
+    const config = loadConfig({ DATA_DIR: dir, ETC_DIR: join(dir, 'etc'), SERVICE_BACKEND: 'fake', CF_API_BASE: cf.baseUrl });
+    const backend = new FakeBackend(join(dir, 'etc'));
+    const ctx = createContext(config, { backend, latestVersion: async () => '2026.10.0' });
+    app = await buildApp(ctx);
+    const h = await setupAdmin();
+    await connect(h);
+    const id = (await app.inject({ method: 'POST', url: '/api/tunnels', headers: h, payload: { name: 'home' } })).json().id;
+    ctx.tunnels.update(id, { egressIps: ['127.0.0.1', '127.0.0.2'] });
+    await backend.install(`${id}-r1`, { token: 't', metricsPort: 21241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '127.0.0.2' });
+    await backend.start(`${id}-r1`);
+    backend.calls.length = 0;
+    expect((await app.inject({ method: 'POST', url: '/api/system/cloudflared/update', headers: h })).statusCode).toBe(200);
+    expect(backend.calls).toEqual(expect.arrayContaining([`restart ${id}`, `restart ${id}-r1`]));
+  });
   it('refuses in-place cloudflared updates when the backend cannot self-update', async () => {
     await app.close();
     const config = loadConfig({ DATA_DIR: dir, ETC_DIR: join(dir, 'etc'), SERVICE_BACKEND: 'fake', CF_API_BASE: cf.baseUrl });

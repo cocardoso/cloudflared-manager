@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminSetupSchema, backupSchema, changePasswordSchema, enabledAccountsSchema, cloudflareTokenSchema, createTunnelSchema, routeSchema, routesUpdateSchema, uuidSchema } from './schemas';
+import { adminSetupSchema, backupSchema, changePasswordSchema, egressIpsSchema, enabledAccountsSchema, cloudflareTokenSchema, createTunnelSchema, replicaKeySchema, routeSchema, routesUpdateSchema, updateTunnelSchema, uuidSchema } from './schemas';
 import { ERROR_CODES } from './errors';
 
 describe('routeSchema', () => {
@@ -87,5 +87,27 @@ describe('enabledAccountsSchema', () => {
   });
   it('knows ACCOUNT_IN_USE', () => {
     expect(ERROR_CODES).toContain('ACCOUNT_IN_USE');
+  });
+});
+
+describe('egressIpsSchema', () => {
+  it('accepts up to 4 unique IPs', () => {
+    expect(egressIpsSchema.parse(['10.1.1.31', '10.1.1.15'])).toEqual(['10.1.1.31', '10.1.1.15']);
+    expect(egressIpsSchema.parse(['2001:db8::1'])).toEqual(['2001:db8::1']);
+    expect(egressIpsSchema.safeParse(['10.1.1.31', '10.1.1.31']).success).toBe(false);
+    expect(egressIpsSchema.safeParse(['1.1.1.1', '1.1.1.2', '1.1.1.3', '1.1.1.4', '1.1.1.5']).success).toBe(false);
+    expect(egressIpsSchema.safeParse(['10.1.1.300']).success).toBe(false);
+    expect(egressIpsSchema.parse([])).toEqual([]);
+  });
+  it('is accepted by updateTunnelSchema', () => {
+    expect(updateTunnelSchema.parse({ egressIps: ['10.1.1.31'] })).toEqual({ egressIps: ['10.1.1.31'] });
+  });
+});
+
+describe('replicaKeySchema', () => {
+  it('accepts replica keys r1..r3 only', () => {
+    const id = '6ff42ae2-765d-4adf-8112-31c55c1551ef';
+    for (const k of [id, `${id}-r1`, `${id}-r3`]) expect(replicaKeySchema.safeParse(k).success).toBe(true);
+    for (const k of [`${id}-r0`, `${id}-r4`, `${id}-r1x`, `${id}/../x`]) expect(replicaKeySchema.safeParse(k).success).toBe(false);
   });
 });
