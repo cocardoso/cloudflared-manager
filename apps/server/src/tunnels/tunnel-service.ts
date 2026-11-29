@@ -193,7 +193,7 @@ export class TunnelService {
   }
 
   private envFor(row: TunnelRow, token: string): TunnelEnv {
-    return { token, metricsPort: row.metricsPort, logLevel: row.logLevel, protocol: row.protocol };
+    return { token, metricsPort: row.metricsPort, logLevel: row.logLevel, protocol: row.protocol, edgeBindAddress: null };
   }
 
   private async installAndStart(id: string, accountId: string) {
