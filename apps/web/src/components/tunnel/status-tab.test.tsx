@@ -20,7 +20,7 @@ beforeEach(async () => {
 
 describe('StatusTab', () => {
   it('lists the tunnel details as aligned label/value rows in one card', async () => {
-    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
+    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null, links: [] }) });
     renderWithProviders(<StatusTab tunnel={tunnel} />);
     const rows = Object.fromEntries(
       [...document.querySelectorAll('[data-detail]')].map((r) => [r.getAttribute('data-detail'), r.textContent]),
@@ -32,7 +32,7 @@ describe('StatusTab', () => {
     expect(screen.getByText('Details')).toBeTruthy();
   });
   it('lists each replica with its egress IP, process state and edge readiness', async () => {
-    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
+    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null, links: [] }) });
     renderWithProviders(<StatusTab tunnel={{
       ...tunnel,
       settings: { ...tunnel.settings!, egressIps: ['10.1.1.31', '10.1.1.15'] },
@@ -53,7 +53,7 @@ describe('StatusTab', () => {
     expect(rows[2]).toContain('Partial (1/4)');
   });
   it('hides the replicas card without egress IPs', async () => {
-    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null }) });
+    mockApi({ [`GET /api/tunnels/${ID}/metrics`]: () => json({ points: [], haConnections: null, links: [] }) });
     renderWithProviders(<StatusTab tunnel={{ ...tunnel, replicas: [{ bindAddress: null, state: 'active', activeSince: null, connections: 4 }] }} />);
     expect(screen.queryByText('Replicas')).toBeNull();
   });

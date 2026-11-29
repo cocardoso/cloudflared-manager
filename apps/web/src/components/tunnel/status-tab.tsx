@@ -1,4 +1,4 @@
-import { Badge, ChartPalette, ClipboardText, LayerCard, Table, Text, TimeseriesChart } from '@cloudflare/kumo';
+import { Badge, ClipboardText, LayerCard, Table, Text, TimeseriesChart } from '@cloudflare/kumo';
 import type { TunnelDetail } from '@tm/shared';
 import * as echarts from 'echarts';
 import type { ReactNode } from 'react';
@@ -7,6 +7,7 @@ import { useTunnelMetrics } from '../../api/hooks';
 import { formatDateTime } from '../../lib/format';
 import { useIsDark } from '../../lib/use-is-dark';
 import { StatusBadge } from '../status-badge';
+import { trafficSeries } from './traffic-series';
 
 /** cloudflared keeps this many edge connections per replica. */
 const HA_CONNECTIONS = 4;
@@ -115,10 +116,7 @@ export function StatusTab({ tunnel }: { tunnel: TunnelDetail }) {
                 isDarkMode={dark}
                 height={260}
                 type="line"
-                data={[
-                  { name: t('tunnel.requests'), color: ChartPalette.categorical(0, dark), data: points.map((p) => [p.t, p.requests]) },
-                  { name: t('tunnel.errors'), color: ChartPalette.semantic('Attention', dark), data: points.map((p) => [p.t, p.errors]) },
-                ]}
+                data={trafficSeries(metrics.data!, { requests: t('tunnel.requests'), errors: t('tunnel.errors') }, dark)}
               />
             )}
           </LayerCard.Primary>
