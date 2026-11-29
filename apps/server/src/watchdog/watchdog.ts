@@ -1,6 +1,7 @@
 import type { EventType } from '@tm/shared';
 import type { EventRepo } from '../events/event-repo';
 import type { ServiceBackend } from '../services/backend';
+import { aggregateState, replicasOf } from '../tunnels/replicas';
 import type { TunnelRepo } from '../tunnels/tunnel-repo';
 import { MAX_RESTARTS, step, type WdAction } from './state-machine';
 
@@ -39,10 +40,15 @@ export class Watchdog {
       for (const row of this.d.tunnels.list()) {
         if (!row.keepAlive || !this.d.backend.isInstalled(row.id)) continue;
         try {
-          const st = await this.d.backend.status(row.id);
+          // The state is per tunnel: a replica stuck in 'failing' keeps the others from being restarted until it recovers.
+          const replicas = await Promise.all(replicasOf(row).map(async (r) => {
+            const st = await this.d.backend.status(r.key);
+            return { ...r, state: st.state, healthy: st.state === 'active' && (await this.d.probeReady(r.metricsPort)) };
+          }));
           // 'inactive' means stopped on purpose; 'failed' means systemd gave up and is ours to handle.
-          if (st.state === 'inactive') continue;
-          const healthy = st.state === 'active' && (await this.d.probeReady(row.metricsPort));
+          if (aggregateState(replicas.map((r) => r.state)) === 'inactive') continue;
+          const sick = replicas.filter((r) => !r.healthy);
+          const healthy = !sick.length;
           // Re-read after the awaits: a manual start/restart may have reset the state meanwhile.
           const cur = this.d.tunnels.get(row.id);
           if (!cur || !cur.keepAlive) continue;
@@ -57,8 +63,9 @@ export class Watchdog {
           });
           for (const a of actions) {
             if (a === 'restart') {
-              await this.d.backend.restart(row.id);
-              this.d.events.add(row.id, 'watchdog-restart', `Restart attempt ${next.restartAttempts}/${MAX_RESTARTS}`);
+              for (const r of sick) await this.d.backend.restart(r.key);
+              const which = replicas.length > 1 ? ` (${sick.map((r) => r.bindAddress).join(', ')})` : '';
+              this.d.events.add(row.id, 'watchdog-restart', `Restart attempt ${next.restartAttempts}/${MAX_RESTARTS}${which}`);
             } else {
               const [type, message] = EVENTS[a]!;
               this.d.events.add(row.id, type, message);

@@ -12,7 +12,7 @@ const ID = '6ff42ae2-765d-4adf-8112-31c55c1551ef';
 
 async function setup() {
   let now = 0;
-  let ready = true;
+  let ready: boolean | ((port: number) => boolean) = true;
   let internet = true;
   const db = openDatabase(':memory:');
   const tunnels = new TunnelRepo(db);
@@ -21,8 +21,8 @@ async function setup() {
   tunnels.insert(ID, 20241, 'a'.repeat(32));
   await backend.install(ID, { token: 't', metricsPort: 20241, logLevel: 'info', protocol: 'auto', edgeBindAddress: null });
   await backend.start(ID);
-  const wd = new Watchdog({ tunnels, backend, events, probeReady: async () => ready, probeInternet: async () => internet, now: () => now });
-  const set = (o: { now?: number; ready?: boolean; internet?: boolean }) => {
+  const wd = new Watchdog({ tunnels, backend, events, probeReady: async (port) => (typeof ready === 'function' ? ready(port) : ready), probeInternet: async () => internet, now: () => now });
+  const set = (o: { now?: number; ready?: boolean | ((port: number) => boolean); internet?: boolean }) => {
     now = o.now ?? now;
     ready = o.ready ?? ready;
     internet = o.internet ?? internet;
@@ -106,5 +106,38 @@ describe('Watchdog.tick', () => {
     e.set({ now: 31 * 24 * 3600e3 });
     await e.wd.tick();
     expect(e.events.list({ tunnelId: ID }).find((x) => x.message === 'old')).toBeUndefined();
+  });
+});
+
+describe('Watchdog with replicas', () => {
+  async function withReplicas() {
+    const e = await setup();
+    e.tunnels.update(ID, { egressIps: ['10.1.1.31', '10.1.1.15'] });
+    await e.backend.install(`${ID}-r1`, { token: 't', metricsPort: 21241, logLevel: 'info', protocol: 'auto', edgeBindAddress: '10.1.1.15' });
+    await e.backend.start(`${ID}-r1`);
+    e.backend.calls.length = 0;
+    return e;
+  }
+
+  it('restarts only the replica that is not ready', async () => {
+    const e = await withReplicas();
+    e.set({ ready: (port) => port !== 21241 });
+    await e.wd.tick();
+    e.set({ now: 120_000 });
+    await e.wd.tick();
+    expect(e.backend.calls).toEqual([`restart ${ID}-r1`]);
+    expect(e.events.list({ tunnelId: ID }).find((x) => x.type === 'watchdog-restart')!.message).toContain('10.1.1.15');
+  });
+  it('leaves a tunnel the user stopped alone', async () => {
+    const e = await withReplicas();
+    await e.backend.stop(ID);
+    await e.backend.stop(`${ID}-r1`);
+    e.backend.calls.length = 0;
+    e.set({ ready: false });
+    await e.wd.tick();
+    e.set({ now: 120_000 });
+    await e.wd.tick();
+    expect(e.backend.calls).toEqual([]);
+    expect(e.events.list({ tunnelId: ID })).toEqual([]);
   });
 });
