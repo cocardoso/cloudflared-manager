@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readyConnections } from './probes';
+import { probeInternet, readyConnections } from './probes';
 
 let server: Server | null = null;
 afterEach(() => server?.close());
@@ -21,5 +21,13 @@ describe('readyConnections', () => {
     server!.close();
     server = null;
     expect(await readyConnections(1, 500)).toBe(0);
+  });
+});
+
+describe('probeInternet', () => {
+  it('connects from the given source address', async () => {
+    const port = await serve(200, 'ok');
+    expect(await probeInternet('127.0.0.1', '127.0.0.1', port)).toBe(true);
+    expect(await probeInternet('192.0.2.123', '127.0.0.1', port, 500)).toBe(false);
   });
 });

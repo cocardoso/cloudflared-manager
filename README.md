@@ -175,7 +175,7 @@ docs/               designs, plans and the manual test checklist
 - In an unprivileged LXC or a container, `cloudflared` may log warnings about QUIC UDP buffers and `ping_group_range` (ICMP proxy). They do not affect operation; you can force the `http2` protocol in the tunnel settings.
 - Tunnels configured with a local `config.yml` are shown read-only.
 - A single admin user.
-- With egress IPs, the watchdog state is per tunnel: once one replica exhausts its restarts, the others are not restarted either until it recovers. Egress IPs are host-specific and are not part of backups.
+- With egress IPs, a replica whose own link is down only waits for it (no restarts). The watchdog state is still per tunnel: once a replica with a working link exhausts its restarts, the others are not restarted either until it recovers. Egress IPs are host-specific and are not part of backups.
 
 ## License
 
