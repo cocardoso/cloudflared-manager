@@ -72,6 +72,7 @@
     "TUNNEL_NOT_FOUND": "Tunnel introuvable.",
     "TUNNEL_NOT_MANAGED": "Ce tunnel ne s'exécute pas sur cet hôte. Exécutez-le ici d'abord.",
     "TUNNEL_NOT_REMOTE": "Ce tunnel utilise un fichier de configuration local et ne peut pas être géré ici.",
+    "EGRESS_IP_NOT_LOCAL": "Ces IP ne sont pas attribuées sur cet hôte : {{ips}}. Ajoutez-les d'abord au réseau de l'hôte.",
     "SERVICE_COMMAND_FAILED": "Une commande système a échoué. Consultez les journaux.",
     "VALIDATION_ERROR": "Certains champs sont invalides.",
     "UNAUTHORIZED": "Votre session a expiré. Reconnectez-vous.",

@@ -15,7 +15,7 @@ const base: TunnelSummary = {
     { coloName: 'gru02', openedAt: '', originIp: '', clientVersion: '' },
   ],
   local: 'active', activeSince: new Date(Date.now() - 3_600_000).toISOString(), watchdog: 'healthy', routeCount: 3,
-  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241 },
+  settings: { keepAlive: true, toleranceMinutes: 2, logLevel: 'info', protocol: 'auto', metricsPort: 20241, egressIps: [] },
 };
 const foreign: TunnelSummary = { ...base, id: '7ff42ae2-765d-4adf-8112-31c55c1551ef', name: 'other', managedHere: false, local: 'not-installed', settings: null, watchdog: 'disabled' };
 

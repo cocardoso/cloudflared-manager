@@ -7,6 +7,8 @@ export type WatchdogState = 'healthy' | 'degraded' | 'restarting' | 'failing' | 
 
 export interface TunnelSettings {
   keepAlive: boolean; toleranceMinutes: number; logLevel: LogLevel; protocol: Protocol; metricsPort: number;
+  /** One replica per IP, bound to it; empty runs a single replica through the default route. */
+  egressIps: string[];
 }
 
 export interface EdgeConnection { coloName: string; openedAt: string; originIp: string; clientVersion: string }

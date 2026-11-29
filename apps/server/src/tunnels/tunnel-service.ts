@@ -93,7 +93,7 @@ export class TunnelService {
       watchdog: !row || !row.keepAlive ? 'disabled' : row.watchdogState,
       routeCount,
       settings: row
-        ? { keepAlive: row.keepAlive, toleranceMinutes: row.toleranceMinutes, logLevel: row.logLevel, protocol: row.protocol, metricsPort: row.metricsPort }
+        ? { keepAlive: row.keepAlive, toleranceMinutes: row.toleranceMinutes, logLevel: row.logLevel, protocol: row.protocol, metricsPort: row.metricsPort, egressIps: [] }
         : null,
     };
   }

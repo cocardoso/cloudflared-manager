@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 export const uuidSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+/** A tunnel's unit/env key: the tunnel id for its first replica, `<id>-r<n>` for the others. */
+export const replicaKeySchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-r[1-3])?$/i);
+
+export const MAX_EGRESS_IPS = 4;
+export const egressIpsSchema = z.array(z.union([z.ipv4(), z.ipv6()])).max(MAX_EGRESS_IPS)
+  .refine((ips) => new Set(ips).size === ips.length, 'duplicate IP');
 
 const hostnameSchema = z.string().trim().toLowerCase()
   .regex(/^(?=.{1,253}$)(\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'invalid hostname');
@@ -50,6 +56,7 @@ export const updateTunnelSchema = z.object({
   toleranceMinutes: z.number().int().min(1).max(60).optional(),
   logLevel: logLevelSchema.optional(),
   protocol: protocolSchema.optional(),
+  egressIps: egressIpsSchema.optional(),
 });
 
 export const adminSetupSchema = z.object({

@@ -72,6 +72,7 @@
     "TUNNEL_NOT_FOUND": "Tunnel non trovato.",
     "TUNNEL_NOT_MANAGED": "Questo tunnel non è in esecuzione su questo host. Eseguilo prima qui.",
     "TUNNEL_NOT_REMOTE": "Questo tunnel usa un file di configurazione locale e non può essere gestito qui.",
+    "EGRESS_IP_NOT_LOCAL": "Questi IP non sono assegnati su questo host: {{ips}}. Aggiungili prima alla rete dell'host.",
     "SERVICE_COMMAND_FAILED": "Un comando di sistema non è riuscito. Controlla i log.",
     "VALIDATION_ERROR": "Alcuni campi non sono validi.",
     "UNAUTHORIZED": "La sessione è scaduta. Accedi di nuovo.",

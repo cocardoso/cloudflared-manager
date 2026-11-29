@@ -72,6 +72,7 @@
     "TUNNEL_NOT_FOUND": "Túnel no encontrado.",
     "TUNNEL_NOT_MANAGED": "Este túnel no se ejecuta en este host. Ejecútelo aquí primero.",
     "TUNNEL_NOT_REMOTE": "Este túnel usa un archivo de configuración local y no se puede administrar aquí.",
+    "EGRESS_IP_NOT_LOCAL": "Estas IP no están asignadas en este host: {{ips}}. Agrégalas primero a la red del host.",
     "SERVICE_COMMAND_FAILED": "Un comando del sistema falló. Revise los registros.",
     "VALIDATION_ERROR": "Algunos campos no son válidos.",
     "UNAUTHORIZED": "Su sesión expiró. Vuelva a iniciar sesión.",
